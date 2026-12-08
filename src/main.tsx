@@ -1,4 +1,4 @@
-import { Component, StrictMode, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, StrictMode, Suspense, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
@@ -51,6 +51,13 @@ if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <BrowserRouter><AppErrorBoundary><NetworkNotice /><App /></AppErrorBoundary></BrowserRouter>
+    <BrowserRouter>
+      <AppErrorBoundary>
+        <NetworkNotice />
+        <Suspense fallback={<main className="auth-page" role="status"><section className="auth-card"><p className="eyebrow">MONK WORKSPACE</p><h1>Loading your<br /><em>experience…</em></h1></section></main>}>
+          <App />
+        </Suspense>
+      </AppErrorBoundary>
+    </BrowserRouter>
   </StrictMode>
 );

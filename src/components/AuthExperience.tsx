@@ -89,14 +89,18 @@ function clearOAuthConsentContext() {
 
 // React StrictMode replays mount effects in development. Keep one PKCE exchange
 // promise per authorization code so the one-time code can never be exchanged twice.
+type AuthCodeExchange = ReturnType<NonNullable<typeof supabase>["auth"]["exchangeCodeForSession"]>;
+
 let pendingAuthCodeExchange: {
   code: string;
-  promise: ReturnType<typeof supabase.auth.exchangeCodeForSession>;
+  promise: AuthCodeExchange;
 } | null = null;
 
 function exchangeAuthCodeOnce(code: string) {
   if (pendingAuthCodeExchange?.code === code) return pendingAuthCodeExchange.promise;
-  const promise = supabase.auth.exchangeCodeForSession(code);
+  const client = supabase;
+  if (!client) throw new Error("Authentication is not configured.");
+  const promise = client.auth.exchangeCodeForSession(code);
   pendingAuthCodeExchange = { code, promise };
   return promise;
 }
@@ -115,7 +119,9 @@ export default function AuthExperience() {
   const location = useLocation();
   const navigate = useNavigate();
   const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
-  const vertical = safeVertical(params.get("vertical") ?? new URLSearchParams(window.location.search).get("vertical"));
+  const inviteHashParams = useMemo(() => new URLSearchParams(location.hash.replace(/^#/, "")), [location.hash]);
+  const inviteToken = params.get("invite") ?? inviteHashParams.get("invite");
+  const vertical = safeVertical(params.get("vertical") ?? inviteHashParams.get("vertical"));
   const initialMode: Mode = location.pathname === "/forgot-password" ? "forgot"
     : location.pathname === "/reset-password" ? "reset"
     : location.pathname === "/auth/callback" ? "pending"
@@ -143,6 +149,21 @@ export default function AuthExperience() {
   const [institutionOptions, setInstitutionOptions] = useState<Array<{id:string;canonical_name:string;city:string|null;state_code:string|null;institution_kind:string}>>([]);
   const [institutionLoading, setInstitutionLoading] = useState(false);
 
+  function authCallbackUrl(flow: "signup" | "login") {
+    const url = new URL(window.location.origin + "/auth/callback");
+    url.searchParams.set("vertical", vertical);
+    url.searchParams.set("flow", flow);
+    if (inviteToken) url.searchParams.set("invite", inviteToken);
+    return url.toString();
+  }
+
+  function workspaceDestination() {
+    const query = new URLSearchParams({ vertical });
+    return inviteToken
+      ? "/?" + query.toString() + "#invite=" + encodeURIComponent(inviteToken)
+      : "/?" + query.toString();
+  }
+
   useEffect(() => {
     setMode(initialMode);
   }, [initialMode]);
@@ -159,10 +180,16 @@ export default function AuthExperience() {
       setInstitutionLoading(false);
       return;
     }
+    const client = supabase;
+    if (!client) {
+      setInstitutionOptions([]);
+      setInstitutionLoading(false);
+      return;
+    }
     let alive = true;
     const timer = window.setTimeout(async () => {
       setInstitutionLoading(true);
-      const { data, error: directoryError } = await supabase
+      const { data, error: directoryError } = await client
         .from("monk_directory_institutions")
         .select("id,canonical_name,city,state_code,institution_kind")
         .eq("published", true)
@@ -284,10 +311,9 @@ export default function AuthExperience() {
           if (welcomeError) console.error("MONK welcome email could not be delivered:", welcomeError.message);
         }
         if (alive) {
-          const invite = new URLSearchParams(window.location.search).get("invite");
           const callbackVertical = consent?.vertical ?? (currentMetadata.vertical === "education" ? "education" : "business");
-          const destination = invite
-            ? "/?vertical=" + callbackVertical + "#invite=" + encodeURIComponent(invite)
+          const destination = inviteToken
+            ? "/?vertical=" + callbackVertical + "#invite=" + encodeURIComponent(inviteToken)
             : "/?vertical=" + callbackVertical;
           navigate(destination, { replace: true });
         }
@@ -298,7 +324,7 @@ export default function AuthExperience() {
       }
     })();
     return () => { alive = false; };
-  }, [callbackSession, location.pathname, location.search, navigate]);
+  }, [callbackSession, location.pathname, location.search, inviteToken, navigate]);
 
   const roles = vertical === "education"
     ? [{ value: "student", label: "Student" }, { value: "parent", label: "Parent / Guardian" }, { value: "teacher", label: "Teacher / Faculty" }, { value: "hod", label: "Head of Department (HOD)" }, { value: "principal", label: "Principal" }, { value: "institution", label: "College / Institution administrator" }]
@@ -307,7 +333,11 @@ export default function AuthExperience() {
   function changeMode(next: Mode) {
     setError(""); setMessage(""); setMode(next);
     const path = next === "signup" ? "/signup" : next === "forgot" ? "/forgot-password" : next === "reset" ? "/reset-password" : "/login";
-    navigate(path + (next === "login" || next === "signup" ? "?vertical=" + vertical : ""), { replace: true });
+    const query = new URLSearchParams();
+    if (next === "login" || next === "signup") query.set("vertical", vertical);
+    if (inviteToken && (next === "login" || next === "signup" || next === "pending")) query.set("invite", inviteToken);
+    const search = query.toString();
+    navigate(path + (search ? "?" + search : ""), { replace: true });
   }
 
   async function submit(event: FormEvent) {
@@ -351,7 +381,7 @@ export default function AuthExperience() {
           email: email.trim().toLowerCase(),
           password,
           options: {
-            emailRedirectTo: (() => { const url = new URL(window.location.origin + "/auth/callback"); url.searchParams.set("vertical", vertical); url.searchParams.set("flow", "signup"); const invite = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("invite"); if (invite) url.searchParams.set("invite", invite); return url.toString(); })(),
+            emailRedirectTo: authCallbackUrl("signup"),
             captchaToken: currentCaptchaToken,
             data: {
               full_name: fullName.trim(),
@@ -377,7 +407,7 @@ export default function AuthExperience() {
           }
           const { error: welcomeError } = await supabase.functions.invoke("send-welcome-email");
           if (welcomeError) console.error("MONK welcome email could not be delivered:", welcomeError.message);
-          navigate("/", { replace: true });
+          navigate(workspaceDestination(), { replace: true });
         } else {
           setMode("pending");
           setMessage("Your account request was received. Verify your email using the secure link we sent before signing in.");
@@ -389,7 +419,7 @@ export default function AuthExperience() {
         email: email.trim().toLowerCase(), password, options: { captchaToken: currentCaptchaToken }
       });
       if (loginError) throw loginError;
-      navigate("/", { replace: true });
+      navigate(workspaceDestination(), { replace: true });
     } catch (caught) {
       const rawMessage = caught instanceof Error ? caught.message : "Authentication failed. Please try again.";
       const normalizedMessage = rawMessage.toLowerCase();
@@ -433,14 +463,10 @@ export default function AuthExperience() {
         flow: mode === "signup" ? "signup" : "login",
         createdAt: Date.now()
       }));
-      const inviteToken = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("invite");
-      const callbackUrl = new URL(window.location.origin + "/auth/callback");
-      callbackUrl.searchParams.set("vertical", vertical);
-      if (inviteToken) callbackUrl.searchParams.set("invite", inviteToken);
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: callbackUrl.toString(),
+          redirectTo: authCallbackUrl(mode === "signup" ? "signup" : "login"),
           queryParams: { access_type: "offline", prompt: "select_account" }
         }
       });
@@ -456,7 +482,7 @@ export default function AuthExperience() {
     if (!supabase || !email.trim() || resendCooldown > 0) return;
     setBusy(true); setError(""); setMessage("");
     try {
-      const { error: resendError } = await supabase.auth.resend({ type: "signup", email: email.trim().toLowerCase(), options: { emailRedirectTo: (() => { const url = new URL(window.location.origin + "/auth/callback"); url.searchParams.set("vertical", vertical); url.searchParams.set("flow", "signup"); const invite = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("invite"); if (invite) url.searchParams.set("invite", invite); return url.toString(); })() } });
+      const { error: resendError } = await supabase.auth.resend({ type: "signup", email: email.trim().toLowerCase(), options: { emailRedirectTo: authCallbackUrl("signup") } });
       if (resendError) throw resendError;
       setMessage("If verification is still pending, a new confirmation email has been sent.");
       setResendCooldown(60);
@@ -473,6 +499,11 @@ export default function AuthExperience() {
     : mode === "pending" ? "Check your inbox."
     : "Welcome back.";
   const subtitle = vertical === "education" ? "A secure space for colleges, students and faculty." : "A secure workspace for growing teams.";
+  const verticalSwitchParams = new URLSearchParams({
+    mode: isSignup ? "signup" : "login",
+    vertical: vertical === "education" ? "business" : "education",
+  });
+  if (inviteToken) verticalSwitchParams.set("invite", inviteToken);
 
   return (
     <main className="authx-page">
@@ -483,7 +514,7 @@ export default function AuthExperience() {
           <div><strong>{vertical === "education" ? "MONK Campus" : "MONK Business"}</strong><small>{subtitle}</small></div>
           <a href={vertical === "education" ? "/campus" : "/business"}>Explore</a>
         </div>
-        <a className="authx-vertical-switch" href={"/login?mode=" + (isSignup ? "signup" : "login") + "&vertical=" + (vertical === "education" ? "business" : "education")}>
+        <a className="authx-vertical-switch" href={"/login?" + verticalSwitchParams.toString()}>
           {vertical === "education" ? "Creating a business workspace? Switch to MONK Business" : "Joining a college? Switch to MONK Campus"}
         </a>
         <div className="authx-heading">
@@ -491,6 +522,7 @@ export default function AuthExperience() {
           <h1 id="authx-heading">{heading}</h1>
           <p>{mode === "pending" ? "One final step is required to activate your account." : mode === "forgot" ? "We will send a secure, time-limited reset link if the account is registered." : mode === "reset" ? "Choose a unique password that you do not use on other websites." : mode === "signup" ? "Register once, then join the right institution or business workspace." : "Sign in to continue to your organization workspace."}</p>
         </div>
+        {inviteToken && <p className="authx-hint" role="status">You have a secure {vertical === "education" ? "Campus" : "Business"} workspace invitation. Sign in or create an account with the invited email address; the invitation link is preserved through verification.</p>}
 
         {mode === "pending" ? (
           <div className="authx-pending"><span><Mail size={24}/></span><h2>Verification email sent</h2><p>{message || "Open the confirmation link sent to your email address. The link returns you to MONK securely."}</p>{error && <p className="authx-alert" role="alert">{error}</p>}

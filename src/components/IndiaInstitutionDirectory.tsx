@@ -61,7 +61,7 @@ function verificationLabel(state: Institution["verification_state"]): string {
   return labels[state] ?? "Status unavailable";
 }
 
-export default function IndiaInstitutionDirectory() {
+export default function IndiaInstitutionDirectory({ indexingPaused = false }: { indexingPaused?: boolean }) {
   const requestSequence = useRef(0);
   const [queryInput, setQueryInput] = useState("");
   const [query, setQuery] = useState("");
@@ -81,14 +81,16 @@ export default function IndiaInstitutionDirectory() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    const client = supabase;
+    if (!client) return;
     let alive = true;
     void (async () => {
       const [categoryResult, regionResult] = await Promise.all([
-        supabase.from("monk_directory_categories")
+        client.from("monk_directory_categories")
           .select("category_key,label")
           .eq("active", true)
           .order("label", { ascending: true }),
-        supabase.from("monk_directory_regions")
+        client.from("monk_directory_regions")
           .select("code,name,region_kind")
           .eq("country_code", "IN")
           .order("name", { ascending: true })
@@ -108,8 +110,14 @@ export default function IndiaInstitutionDirectory() {
     const sequence = ++requestSequence.current;
     setBusy(true);
     setError("");
+    const client = supabase;
+    if (!client) {
+      setError("The institution directory is not configured for this preview.");
+      setBusy(false);
+      return;
+    }
     try {
-      let request = supabase.from("monk_directory_institutions")
+      let request = client.from("monk_directory_institutions")
         .select(
           "id,canonical_name,institution_kind,category_key,ownership_key,state_code,district,city,locality,postal_code,address,website_url,aishe_code,verification_state,verified_fields,last_verified_at",
           { count: "exact" }
@@ -193,6 +201,8 @@ export default function IndiaInstitutionDirectory() {
           <span>published<br />listings</span>
         </div>
       </div>
+
+      {indexingPaused && <p className="directory-indexing-note">Search indexing is paused while listing coverage and source permissions are reviewed. This is not a complete national census, and listing presence does not establish regulatory approval.</p>}
 
       <form className="national-directory-filters" onSubmit={submitSearch}>
         <label className="directory-search">

@@ -53,10 +53,12 @@ export default function InstitutionDirectory() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    const client = supabase;
+    if (!client) return;
     let alive = true;
     void Promise.all([
-      supabase.from("monk_directory_regions").select("code,name,region_kind").order("name"),
-      supabase.from("monk_directory_categories").select("category_key,label").eq("active", true).order("label")
+      client.from("monk_directory_regions").select("code,name,region_kind").order("name"),
+      client.from("monk_directory_categories").select("category_key,label").eq("active", true).order("label")
     ]).then(([regionResult, categoryResult]) => {
       if (!alive) return;
       setRegions((regionResult.data ?? []) as Region[]);
@@ -66,11 +68,17 @@ export default function InstitutionDirectory() {
   }, []);
 
   useEffect(() => {
+    const client = supabase;
+    if (!client) {
+      setLoading(false);
+      setError("The institution directory is not configured for this preview.");
+      return;
+    }
     let alive = true;
     const timer = window.setTimeout(async () => {
       setLoading(true);
       setError("");
-      let request = supabase
+      let request = client
         .from("monk_directory_institutions")
         .select("id,canonical_name,city,district,state_code,institution_kind,category_key,ownership_key,aishe_code,website_url,verification_state", { count: "exact" })
         .eq("published", true)

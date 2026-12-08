@@ -2,6 +2,12 @@ import { supabase } from "./supabase";
 
 // The server validates the token against the invitation row before contacting Resend.
 export type InvitationDelivery = { sent: boolean; message: string };
+export type InvitationVertical = "business" | "education";
+
+export function buildOrganizationInvitationUrl(token: string, vertical: InvitationVertical) {
+  const fragment = new URLSearchParams({ invite: token, vertical });
+  return `${window.location.origin}/#${fragment.toString()}`;
+}
 
 export async function sendOrganizationInvitation(
   organizationId: string,

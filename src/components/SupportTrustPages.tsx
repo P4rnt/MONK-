@@ -79,6 +79,7 @@ function ContactPage() {
     e.preventDefault(); if(!valid || sending) return;
     setSending(true); setSubmitError("");
     try {
+      if (!supabase) throw new Error("Support submission is unavailable in this preview. Email support@monk.monster instead.");
       const {data,error}=await supabase.functions.invoke("support-ticket-intake",{body:{fullName:name,email,category:topic,subject:topic,message,website,captchaToken}});
       if(error) throw error;
       if(!data?.ok || !data?.ticketRef) throw new Error(data?.error || "Your request could not be submitted.");
@@ -116,6 +117,7 @@ function TicketListPage() {
   async function create(e:FormEvent){
     e.preventDefault(); if(!valid||sending)return; if(!captchaToken){setSubmitError("Complete the security verification before submitting.");return;} setSending(true);setSubmitError("");
     try {
+      if (!supabase) throw new Error("Support submission is unavailable in this preview. Email support@monk.monster instead.");
       const {data,error}=await supabase.functions.invoke("support-ticket-intake",{body:{fullName,email,category,subject,message,website,captchaToken}});
       if(error)throw error;
       if(!data?.ok||!data?.ticketRef)throw new Error(data?.error||"The support request could not be submitted.");
@@ -216,6 +218,7 @@ function DataRequestPage() {
     if(!valid||!captchaToken||sending)return;
     setSending(true);setError("");
     try {
+      if (!supabase) throw new Error("Privacy request submission is unavailable in this preview. Email support@monk.monster instead.");
       const subject="Data rights request: "+type;
       const {data,error:invokeError}=await supabase.functions.invoke("support-ticket-intake",{body:{fullName,email,category:"Privacy request",subject,message:details,website:"",captchaToken}});
       if(invokeError)throw invokeError;

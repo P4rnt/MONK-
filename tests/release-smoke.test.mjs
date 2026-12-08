@@ -44,6 +44,7 @@ test("sitemap contains unique canonical public and legal routes", async () => {
   for (const route of ["/", "/about", "/campus", "/business", "/faq", "/privacy", "/terms", "/security", "/data-rights"]) {
     assert.ok(urls.includes(`https://monk.monster${route === "/" ? "/" : route}`), `missing sitemap route: ${route}`);
   }
+  assert.ok(!urls.includes("https://monk.monster/directory"), "directory is intentionally omitted while indexing is paused");
 });
 
 test("public support and legal navigation remain present", async () => {
@@ -62,6 +63,27 @@ test("browser source contains no privileged Supabase secret key", async () => {
     const source = await readFile(file, "utf8");
     assert.doesNotMatch(source, /sb_secret_[A-Za-z0-9_-]{8,}/, `secret key literal found in ${file}`);
     assert.doesNotMatch(source, /(?:SUPABASE_)?SERVICE_ROLE_KEY\s*[:=]/, `service-role key assignment found in ${file}`);
+  }
+});
+
+test("Vite refuses to bundle a service-role JWT in the browser anon-key setting", async () => {
+  const outputDirectory = await mkdtemp(join(tmpdir(), "monk-vite-secret-guard-"));
+  try {
+    const env = { ...process.env };
+    for (const name of Object.keys(env)) if (name.startsWith("VITE_")) delete env[name];
+    env.VITE_SUPABASE_URL = "https://monk-e2e.invalid";
+    env.VITE_SUPABASE_ANON_KEY = "e30.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig";
+    const result = spawnSync(process.execPath, [
+      join(root, "node_modules", "vite", "bin", "vite.js"),
+      "build",
+      "--outDir",
+      outputDirectory,
+    ], { cwd: root, env, encoding: "utf8", timeout: 30_000 });
+    assert.ifError(result.error);
+    assert.notEqual(result.status, 0, "Vite must fail closed for a service-role JWT");
+    assert.match(result.stdout + result.stderr, /Refusing to bundle a privileged or unexpected credential/);
+  } finally {
+    await rm(outputDirectory, { recursive: true, force: true });
   }
 });
 
@@ -103,15 +125,18 @@ test("public route metadata provides distinct titles and descriptions", async ()
   assert.equal(new Set(descriptions).size, descriptions.length, "page descriptions must be unique");
 });
 
-test("social sharing metadata and placeholder image are complete", async () => {
+test("social sharing metadata points to a finished 1200 by 630 PNG card", async () => {
   const html = await readFile(join(root, "index.html"), "utf8");
-  assert.match(html, /property="og:image" content="https:\/\/monk\.monster\/brand\/monk-share-placeholder\.svg"/);
+  assert.match(html, /property="og:image" content="https:\/\/monk\.monster\/brand\/monk-share\.png"/);
+  assert.match(html, /name="twitter:image" content="https:\/\/monk\.monster\/brand\/monk-share\.png"/);
   assert.match(html, /property="og:image:width" content="1200"/);
   assert.match(html, /property="og:image:height" content="630"/);
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
-  const image = await readFile(join(root, "public", "brand", "monk-share-placeholder.svg"), "utf8");
-  assert.match(image, /width="1200" height="630"/);
-  assert.match(image, /OFFICIAL SHARE IMAGE/);
+  assert.match(html, /og:image:alt.*independent product in development/);
+  const image = await readFile(join(root, "public", "brand", "monk-share.png"));
+  assert.equal(image.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(image.readUInt32BE(16), 1200);
+  assert.equal(image.readUInt32BE(20), 630);
 });
 
 test("every authored image element has an alt attribute", async () => {
@@ -130,6 +155,43 @@ test("thank-you page is private and excluded from the sitemap", async () => {
   const worker = await readFile(join(root, "worker.js"), "utf8");
   assert.ok(worker.includes('"/thank-you"'));
   assert.ok(worker.includes('"/thank-you", "/support/tickets"'));
+});
+
+
+test("directory stays out of the sitemap and receives noindex signals", async () => {
+  const sitemap = await readFile(join(root, "public", "sitemap.xml"), "utf8");
+  assert.doesNotMatch(sitemap, /https:\/\/monk\.monster\/directory/);
+  const site = await readFile(join(root, "src", "components", "PublicSite.tsx"), "utf8");
+  assert.match(site, /indexingPaused/);
+  assert.match(site, /const privatePath = \["\/directory"/);
+  const worker = await readFile(join(root, "worker.js"), "utf8");
+  assert.match(worker, /const noindex = \[[^\]]*"\/directory"/);
+  assert.match(worker, /X-Robots-Tag/);
+  const vercel = JSON.parse(await readFile(join(root, "vercel.json"), "utf8"));
+  assert.ok(vercel.headers.some(item => item.source === "/directory" && item.headers.some(header => header.key === "X-Robots-Tag" && header.value.includes("noindex"))));
+});
+
+test("portal text defaults to a high-contrast dark color on a light background", async () => {
+  const css = await readFile(join(root, "src", "public-site.css"), "utf8");
+  assert.match(css, /--mk-ink:#17151a/);
+  assert.match(css, /\.portal-page\{background:#fffdfb;color:var\(--mk-ink\);color-scheme:light\}/);
+  const foreground = "#17151a";
+  const background = "#fffdfb";
+  const luminance = color => {
+    const values = color.match(/[a-f0-9]{2}/gi).map(value => parseInt(value, 16) / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    return values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
+  };
+  const ratio = (luminance(background) + 0.05) / (luminance(foreground) + 0.05);
+  assert.ok(ratio >= 4.5, `portal default text contrast is ${ratio.toFixed(2)}:1`);
+});
+
+test("public links point to the verified canonical GitHub repository and newsletter behavior is explicit", async () => {
+  const site = await readFile(join(root, "src", "components", "PublicSite.tsx"), "utf8");
+  assert.match(site, /https:\/\/github\.com\/P4rnt\/MONK-/);
+  assert.doesNotMatch(site, /github\.com\/mrprashant9339-crypto\/MONK-/);
+  assert.match(site, /This does not subscribe you automatically/);
+  assert.match(site, /opens your email app with a prefilled request/);
+  assert.match(site, /mailto:admin@monk\.monster/);
 });
 
 test("server-side support intake enforces honeypot and rate limits", async () => {
@@ -176,20 +238,19 @@ test("FAQ answers are grounded in current published product and policy details",
   const source = await readFile(join(root, "src", "components", "PublicSite.tsx"), "utf8");
   const faq = source.slice(source.indexOf('faq: { kicker:'), source.indexOf('\n  }[page]'));
   assert.match(faq, /official college portal/);
-  assert.match(faq, /not a complete live admission directory/);
+  assert.match(faq, /not a complete national census/);
+  assert.match(faq, /indexing.*paused/i);
   assert.match(faq, /does not offer a paid subscription/);
   assert.match(faq, /email draft/);
   assert.equal((faq.match(/title:/g) || []).length, 9);
 });
 
-test("reviews section contains placeholders only and no fabricated customer claims", async () => {
+test("public homepage avoids fabricated customer reviews or endorsements", async () => {
   const source = await readFile(join(root, "src", "components", "PublicSite.tsx"), "utf8");
-  const reviews = source.slice(source.indexOf('className="reviews-section"'), source.indexOf('className="closing-cta"', source.indexOf('className="reviews-section"')));
-  assert.match(reviews, /No customer reviews are published yet/);
-  assert.match(reviews, /REVIEW PLACEHOLDER 01/);
-  assert.match(reviews, /REVIEW PLACEHOLDER 02/);
-  assert.match(reviews, /REVIEW PLACEHOLDER 03/);
-  assert.doesNotMatch(reviews, /five stars|★★★★★|customer name|verified buyer/i);
+  const home = source.slice(source.indexOf("function HomePage()"), source.indexOf("function FeatureGrid"));
+  assert.match(home, /No customer reviews are published/);
+  assert.match(home, /fictional examples/);
+  assert.doesNotMatch(home, /REVIEW PLACEHOLDER|verified buyer|five stars|★★★★★/i);
 });
 
 test("built public assets contain no insecure HTTP resource URLs", async () => {
@@ -222,7 +283,8 @@ test("authentication callback exchanges PKCE codes once and preserves onboarding
   assert.match(auth, /OAUTH_CONTEXT_TTL_MS/);
   assert.match(auth, /readOAuthConsentContext\(\)/);
   assert.match(auth, /error_description/);
-  assert.match(auth, /url\.searchParams\.set\("flow", "signup"\)/);
+  assert.match(auth, /url\.searchParams\.set\("flow", flow\)/);
+  assert.match(auth, /url\.searchParams\.set\("invite", inviteToken\)/);
   assert.doesNotMatch(auth, /localStorage\.(?:getItem|setItem)\(["']monk:oauth-consent/);
   assert.match(auth, /institutionOptions\.map/);
   assert.match(auth, /monk_directory_institutions/);

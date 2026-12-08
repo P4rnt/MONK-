@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { sendOrganizationInvitation } from "../lib/invitationEmail";
+import { buildOrganizationInvitationUrl, sendOrganizationInvitation } from "../lib/invitationEmail";
 import { BookOpen, CalendarCheck, ClipboardList, FileCheck2, FileUp, GraduationCap, Plus, RefreshCw, ShieldCheck, Users } from "lucide-react";
 
 type Tab = "Admissions" | "Guardians" | "Documents" | "Examinations" | "Reports";
@@ -55,7 +55,7 @@ export default function EducationOperations({organizationId,tab,readOnly=false}:
   const {error:le}=await supabase!.from("education_student_guardians").insert({organization_id:organizationId,student_id:guardianStudent,guardian_id:g.id,relationship,is_primary:true});if(le)throw le;
   const {data:i,error:ie}=await supabase!.rpc("create_organization_invitation",{target_org:organizationId,invite_email:guardianEmail.trim().toLowerCase(),invite_role:"parent",expires_in_days:7});if(ie)throw ie;
   const row=Array.isArray(i)?i[0]:i;if(!row?.invitation_token)throw new Error("Parent linked, but invitation token was not returned.");
-  setInviteLink(window.location.origin+"/#invite="+row.invitation_token);const delivery=await sendOrganizationInvitation(organizationId,guardianEmail.trim(),"parent",row.invitation_token);setInviteDelivery(delivery.message);setGuardianName("");setGuardianEmail("");setGuardianPhone("");
+  setInviteLink(buildOrganizationInvitationUrl(row.invitation_token,"education"));const delivery=await sendOrganizationInvitation(organizationId,guardianEmail.trim(),"parent",row.invitation_token);setInviteDelivery(delivery.message);setGuardianName("");setGuardianEmail("");setGuardianPhone("");
  });}
  async function uploadDocument(e:FormEvent){e.preventDefault();await run(async()=>{
   if(!docStudent||!docFile)throw new Error("Select student and file.");if(docFile.size>10*1024*1024)throw new Error("Maximum file size is 10 MB.");

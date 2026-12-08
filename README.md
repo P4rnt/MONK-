@@ -1,81 +1,53 @@
-# MONK — Multi-tenant Campus and Business Platform
+# MONK — Campus and Business Workspaces
 
-MONK is an India-first workspace platform with two distinct product journeys: Campus for educational institutions and Business for companies, shops and startups.
-
-## Stack
-
-- React, Vite, TypeScript and React Router
-- Supabase Auth, PostgreSQL, Edge Functions, Storage and Row Level Security
-- Cloudflare Workers for the current public production origin
-- Vercel project `monk-platform` for the separately deployed Vite build
-- Resend integration through Supabase Edge Functions (delivery still requires verified sender configuration)
+MONK is an India-first workspace product with separate Campus and Business journeys. The repository contains a React/Vite/TypeScript browser app, Supabase-backed authentication and multi-tenant workflows, Supabase Edge Functions, a Cloudflare Worker, and Vercel hosting configuration.
 
 ## Local development
 
 ```bash
-npm install
+npm ci
 npm run dev
+```
+
+Useful checks:
+
+```bash
 npm run build
 npm run test:release
 npm run test:e2e
 ```
 
-The repository currently has no committed `package-lock.json`; CI therefore uses `npm install`. A reviewed lockfile is tracked as a production-readiness task before switching to `npm ci`.
+`npm run test:e2e` first creates a separate `.e2e-dist` bundle with `.env.e2e`. That file uses only the reserved `monk-e2e.invalid` endpoint and fake credentials. E2E browser traffic to Supabase is blocked except for deterministic support-intake fixtures; analytics and Turnstile are disabled/stubbed. The Playwright configuration also blocks service workers to keep request interception deterministic. The bundle and test reports are ignored by Git.
 
-Never place a Supabase service-role key, OAuth client secret, Resend API key or Turnstile secret in frontend code or a `VITE_*` variable. The browser may use only the Supabase publishable/anon key; database RLS and permission-checked RPCs are the security boundary.
+A `MONK_BASE_URL` may be set for the existing read-only deployment smoke checks. The suite still intercepts Supabase auth, REST, storage and support requests; this does not count as live account, provider, tenant-isolation or end-to-end acceptance.
 
-## Product architecture
+The application requires explicit `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` values to connect. With no configuration it does not fall back to the production project. The Cloudflare deployment workflow requires those two GitHub Actions values and fails closed if either is absent. Builds reject service-role/secret Supabase keys in `VITE_*` variables. Never put a service-role key, OAuth client secret, Resend API key or Turnstile secret in browser code or a `VITE_*` variable.
+
+## Product implementation
 
 ### Campus
-- Institution, campus, department, programme, batch, student and faculty records
-- Principal, HOD, teacher, student and parent/guardian access boundaries
-- Admissions, timetable, attendance, assignments, examinations, result publication and private education documents
-- Institution discovery reads only published directory records; it must not infer regulatory approval from a directory listing
+
+- Institution discovery reads published, source-aware directory records.
+- Campus modules include student, faculty, guardian, academic, attendance, examination and private-document workflows.
+- Directory publication does not establish regulatory approval or guarantee that a listing is current.
+- Institution onboarding, fresh-role acceptance and customer pilots require real, authorized institution validation; no fabricated records should be used to make these checks pass.
 
 ### Business
-- Multi-tenant organization workspaces, projects, tasks, members and invitations
-- CRM foundations for leads, contacts and companies
-- Phase 6 Business Operations adds organization structure, deals, activities, product catalog, inventory, orders, invoices, finance and reporting. Its UI integration is in PR #27 and is not part of the current production `main` until that PR is accepted and merged.
-- Business document storage is not yet a complete private, persistent file workflow.
 
-## Production snapshot — 25 November 2026
+- Multi-tenant organization workspaces, projects, tasks, members and invitations.
+- CRM, sales and business operations workflows for organizations, deals, activities, products, inventory, orders, invoices and finance.
+- Business documents use a private bucket, tenant-scoped access and short-lived signed download links. Malware scanning and server-side content-type verification are not enabled, and storage/database deletion is not a single atomic transaction; do not treat browser MIME checks as a security boundary.
+- AI, marketplace and other unfinished areas should remain labelled as preview, planned or not connected until their backend and customer workflows are accepted.
 
-- GitHub `main` now includes audit documentation commit `bfabf4777a59817e7e8304c1ec0f48dbcaba05e0`; the application source baseline remains `75fe54d733ab782cea9ae2bf3af8f2053144d57e`.
-- Latest confirmed production-main GitHub CI run: #1069, success. Cloudflare deployment run #217 deployed the unchanged app bundle but failed its live E2E suite on the direct `/signup` route; PR #29 contains the fix.
-- Remediation PR #29 is integrating Phase 6 Business UI, the source-aware India directory, guardian query hardening and PWA recovery. Do not treat its code as deployed until merged and deployed.
-- Supabase production project `yucwackrbekwaxiyuobt` is active. The separate `monk-staging` project is inactive.
-- Production Auth currently has 3 confirmed accounts and 1 linked Google identity; this is not proof that fresh OAuth or Campus role onboarding has passed.
-- Cloudflare Turnstile widget for MONK exists in Managed mode; its public site key matches the frontend and a secret is present in Cloudflare. Supabase Auth CAPTCHA enablement/secret configuration still requires dashboard verification.
-- The production directory currently has 0 institutions, 0 published records, 0 source records and 0 snapshots. No fabricated institution rows are published.
-- Supabase Auth leaked-password protection is disabled and must be enabled.
-- Supabase Security Advisor reports 31 authenticated-callable SECURITY DEFINER functions and 2 informational RLS-enabled/no-policy findings. The inspected functions have explicit search paths and none is executable by `anon`; support tables are intentionally server-only. Review each authenticated function individually; do not blanket-revoke application RPCs.
+## Security and routing notes
 
-## Hosting and routing snapshot
+- The service worker caches only an explicit set of same-origin, query-free public pages, plus the static app/offline shell. Authentication, password reset, support references and parameterized URLs are not navigation-cache entries. Query-bearing asset paths bypass the cache too.
+- The Worker removes navigation query strings before contacting the static Vercel origin, applies `no-store` to auth/support/token-bearing routes, and adds baseline browser security headers. Vercel and `_headers` configuration provide matching headers for direct/static hosting paths.
+- Invitation links preserve their token and workspace vertical through login, signup and email verification. A successful acceptance is still dependent on deployed Supabase RPCs and valid invitation records.
+- Migration `20261125145000_business_document_least_privilege.sql` now safely no-ops on a fresh database if the document table has not yet been created; the later reproducible migration applies the grants after creating it.
 
-- `monk.monster` is currently served by Cloudflare Worker `monk`, using its static-assets binding to serve the Vite build.
-- The Worker has an enabled custom domain; its current traffic is on the deployed Worker version.
-- Vercel project `monk-platform` has a READY production deployment. Project metadata reports `live=false`; deployment protection is enabled for non-custom deployment domains. An isolated custom origin `origin.monk.monster` and preview Worker host `preview.monk.monster` are being used to validate the proxy path.
-- The isolated Worker-to-Vercel preview has passed homepage, SPA deep-link and asset checks. PR #32 switches the production Worker to the verified Vercel origin with Cloudflare Assets fallback; cutover remains gated on exact-head CI and live production-origin verification. The Vercel origin returned 404 for direct SPA deep links and its next build hit an account build-rate limit. The isolated preview Worker now maps known SPA paths to the origin root while proxying assets directly; production cutover remains blocked until the preview deep-link suite passes.
+## Release and external acceptance
 
-## Current release gates
+This repository describes code and configuration, not proof of a live deployment. No source change should be described as deployed, provider-ready or customer-accepted without fresh evidence. In particular, code cannot safely change or verify the Supabase Auth CAPTCHA/password-protection settings, Google OAuth branding/credentials, verified email delivery, live migration state, institution data-reuse rights, customer pricing or pilot acceptance. Provider changes and production routing cutovers require explicit operator approval and a staged release.
 
-1. Accept and merge PR #27 only after exact-head CI succeeds and its code review is complete.
-2. Verify Supabase Auth CAPTCHA, Google Cloud OAuth branding/credentials, email verification, password reset and fresh Google login with controlled accounts.
-3. Activate isolated staging and test Student, Faculty/Teacher, Parent, Institution Admin/Principal, HOD and Business roles with two separate organizations.
-4. Enable leaked-password protection and review SECURITY DEFINER functions and grants individually.
-5. Verify Resend sender-domain configuration and real delivery for verification, reset and invitations.
-6. Obtain explicit bulk-reuse rights or independently licensed official files before importing current AISHE/UGC/AICTE/regulator data. Historical OGD rows must remain stale and unpublished.
-7. Implement private persistent Business document storage with tenant-scoped policies, signed URL expiry and file validation.
-8. Test Worker-to-Vercel routing on a separate origin hostname, including cookies, redirects, static assets, OAuth callbacks, 404s and rollback, before any production cutover.
-
-## Release evidence
-
-- Full issue register: `docs/MONK_PRODUCTION_AUDIT_2026-11-25.md`
-- External/operator acceptance tracker: GitHub issue #28
-- Remediation implementation: PR #29
-- Authentication and live-account runbook: `docs/RELEASE-ACCEPTANCE-RUNBOOK.md`
-
-Do not create fake customer, student, parent, faculty, institution, inventory, invoice or attendance records to make acceptance appear complete.
-
-
-Vercel Verified Proxy: the production Worker forwards Cloudflare's `CF-Connecting-IP` header to the Vercel origin. The Worker detects Vercel Security Checkpoint HTML and serves the existing Cloudflare Assets bundle instead, so a bot challenge is never shown to users. The production integration gate verifies both the forwarded-IP marker and the absence of checkpoint content.
+Historical audit snapshots and their dated provider observations are retained under `docs/`; treat those observations as historical, not as current production status. See [`docs/MONK_PRODUCTION_AUDIT_2026-11-25.md`](docs/MONK_PRODUCTION_AUDIT_2026-11-25.md) and [`docs/RELEASE-ACCEPTANCE-RUNBOOK.md`](docs/RELEASE-ACCEPTANCE-RUNBOOK.md) for the earlier findings and acceptance checklist.

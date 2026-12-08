@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { BookOpen, Building2, CalendarDays, CalendarCheck, Clock, GraduationCap, Layers3, Plus, RefreshCw, School, Users, ClipboardList, FileCheck2, UserRound, BarChart3 } from "lucide-react";
 import EducationOperations from "./EducationOperations";
 import EducationPortal from "./EducationPortal";
-import { sendOrganizationInvitation } from "../lib/invitationEmail";
+import { buildOrganizationInvitationUrl, sendOrganizationInvitation } from "../lib/invitationEmail";
 import { supabase } from "../lib/supabase";
 
 type Institution = { id: string; institution_type: string; legal_name: string; short_name: string | null; affiliation: string | null; recognition_number: string | null; website: string | null; contact_email: string | null; contact_phone: string | null; established_year: number | null; verification_status: string };
@@ -352,7 +352,7 @@ export default function EducationManagement({ organizationId }: Props) {
         if (inviteError) throw new Error("Student record created, but the login invitation failed: " + inviteError.message);
         const row = Array.isArray(invite) ? invite[0] : invite;
         if (row?.invitation_token) {
-          setStudentInviteLink(window.location.origin + "/#invite=" + row.invitation_token);
+          setStudentInviteLink(buildOrganizationInvitationUrl(row.invitation_token, "education"));
           const delivery = await sendOrganizationInvitation(organizationId, studentEmail.trim(), "student", row.invitation_token);
           setStudentInviteDelivery(delivery.message);
         }
@@ -377,7 +377,7 @@ export default function EducationManagement({ organizationId }: Props) {
         if (inviteError) throw new Error("Faculty record created, but the teacher login invitation failed: " + inviteError.message);
         const row = Array.isArray(invite) ? invite[0] : invite;
         if (row?.invitation_token) {
-          setFacultyInviteLink(window.location.origin + "/#invite=" + row.invitation_token);
+          setFacultyInviteLink(buildOrganizationInvitationUrl(row.invitation_token, "education"));
           const delivery = await sendOrganizationInvitation(organizationId, facultyEmail.trim(), "teacher", row.invitation_token);
           setFacultyInviteDelivery(delivery.message);
         }

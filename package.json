@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
-    "test:release": "node --test tests/release-smoke.test.mjs tests/worker-routing.test.mjs",
-    "test:e2e": "playwright test",
+    "build:e2e": "node scripts/e2e.mjs build",
+    "test:release": "node --test tests/release-smoke.test.mjs tests/worker-routing.test.mjs tests/service-worker.test.mjs tests/e2e-env.test.mjs",
+    "test:e2e": "node scripts/e2e.mjs test",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {

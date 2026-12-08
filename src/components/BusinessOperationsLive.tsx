@@ -48,12 +48,13 @@ export default function BusinessOperationsLive({organizationId,initialView="Comm
  const [journalAmount,setJournalAmount]=useState("");
 
  const load=useCallback(async()=>{
-  if(!supabase||!organizationId){setError("Connect an authenticated business organization to continue.");return;}
+  const client=supabase;
+  if(!client||!organizationId){setError("Connect an authenticated business organization to continue.");setBusy(false);return;}
   setBusy(true);setError("");setPermissionReady(false);
   try {
    const permissionKeys=["business.branch.read","business.branch.manage","business.department.read","business.department.manage","business.deal.read","business.deal.manage","business.activity.read","business.activity.manage","business.product.read","business.product.manage","business.inventory.read","business.inventory.manage","business.order.read","business.order.manage","business.invoice.read","business.invoice.manage","business.finance.read","business.finance.manage","business.report.read"];
    const permissionResults=await Promise.all(permissionKeys.map(async key=>{
-    const {data,error:permissionError}=await supabase.rpc("has_org_permission",{target_org:organizationId,permission_key:key});
+    const {data,error:permissionError}=await client.rpc("has_org_permission",{target_org:organizationId,permission_key:key});
     return {key,allowed:!permissionError&&data===true,error:permissionError};
    }));
    const allowed:Record<string,boolean>={};
@@ -61,22 +62,22 @@ export default function BusinessOperationsLive({organizationId,initialView="Comm
    for(const item of permissionResults){allowed[item.key]=item.allowed;if(item.error)permissionFailures.push(item.error.message);}
    setPermissions(allowed);
    const specs=[
-    ["branches","business.branch.read",()=>supabase.from("business_branches").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("name")],
-    ["departments","business.department.read",()=>supabase.from("business_departments").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("name")],
-    ["deals","business.deal.read",()=>supabase.from("business_deals").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("created_at",{ascending:false})],
-    ["activities","business.activity.read",()=>supabase.from("business_activities").select("*").eq("organization_id",organizationId).order("due_at",{ascending:true}).limit(300)],
-    ["products","business.product.read",()=>supabase.from("business_products").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("name")],
-    ["warehouses","business.inventory.read",()=>supabase.from("business_warehouses").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("name")],
-    ["movements","business.inventory.read",()=>supabase.from("business_inventory_movements").select("*").eq("organization_id",organizationId).order("created_at",{ascending:false}).limit(300)],
-    ["balances","business.inventory.read",()=>supabase.from("business_inventory_balances").select("*").eq("organization_id",organizationId)],
-    ["orders","business.order.read",()=>supabase.from("business_orders").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("created_at",{ascending:false})],
-    ["orderItems","business.order.read",()=>supabase.from("business_order_items").select("*").eq("organization_id",organizationId).limit(1000)],
-    ["invoices","business.invoice.read",()=>supabase.from("business_invoices").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("created_at",{ascending:false})],
-    ["payments","business.invoice.read",()=>supabase.from("business_payments").select("*").eq("organization_id",organizationId).order("received_at",{ascending:false}).limit(500)],
-    ["accounts","business.finance.read",()=>supabase.from("business_finance_accounts").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("code")],
-    ["journals","business.finance.read",()=>supabase.from("business_journal_entries").select("*").eq("organization_id",organizationId).order("entry_date",{ascending:false})],
-    ["journalLines","business.finance.read",()=>supabase.from("business_journal_lines").select("*").eq("organization_id",organizationId).limit(2000)],
-    ["trial","business.finance.read",()=>supabase.from("business_finance_trial_balance").select("*").eq("organization_id",organizationId)]
+    ["branches","business.branch.read",()=>client.from("business_branches").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("name")],
+    ["departments","business.department.read",()=>client.from("business_departments").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("name")],
+    ["deals","business.deal.read",()=>client.from("business_deals").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("created_at",{ascending:false})],
+    ["activities","business.activity.read",()=>client.from("business_activities").select("*").eq("organization_id",organizationId).order("due_at",{ascending:true}).limit(300)],
+    ["products","business.product.read",()=>client.from("business_products").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("name")],
+    ["warehouses","business.inventory.read",()=>client.from("business_warehouses").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("name")],
+    ["movements","business.inventory.read",()=>client.from("business_inventory_movements").select("*").eq("organization_id",organizationId).order("created_at",{ascending:false}).limit(300)],
+    ["balances","business.inventory.read",()=>client.from("business_inventory_balances").select("*").eq("organization_id",organizationId)],
+    ["orders","business.order.read",()=>client.from("business_orders").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("created_at",{ascending:false})],
+    ["orderItems","business.order.read",()=>client.from("business_order_items").select("*").eq("organization_id",organizationId).limit(1000)],
+    ["invoices","business.invoice.read",()=>client.from("business_invoices").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("created_at",{ascending:false})],
+    ["payments","business.invoice.read",()=>client.from("business_payments").select("*").eq("organization_id",organizationId).order("received_at",{ascending:false}).limit(500)],
+    ["accounts","business.finance.read",()=>client.from("business_finance_accounts").select("*").eq("organization_id",organizationId).is("deleted_at",null).order("code")],
+    ["journals","business.finance.read",()=>client.from("business_journal_entries").select("*").eq("organization_id",organizationId).order("entry_date",{ascending:false})],
+    ["journalLines","business.finance.read",()=>client.from("business_journal_lines").select("*").eq("organization_id",organizationId).limit(2000)],
+    ["trial","business.finance.read",()=>client.from("business_finance_trial_balance").select("*").eq("organization_id",organizationId)]
    ] as const;
    const results=await Promise.all(specs.map(async([key,permission,run])=>{
     if(!allowed[permission])return {key,result:{data:[],error:null}};
@@ -86,15 +87,15 @@ export default function BusinessOperationsLive({organizationId,initialView="Comm
    const failures:string[]=[];
    for(const {key,result} of results){if(result.error){next[key]=[];failures.push(key+": "+result.error.message);}else next[key]=(result.data??[]) as Row[];}
    const [companyResult,contactResult]=await Promise.all([
-    supabase.from("companies").select("id,name").eq("organization_id",organizationId).is("deleted_at",null).order("name"),
-    supabase.from("contacts").select("id,first_name,last_name,email").eq("organization_id",organizationId).is("deleted_at",null).order("first_name")
+    client.from("companies").select("id,name").eq("organization_id",organizationId).is("deleted_at",null).order("name"),
+    client.from("contacts").select("id,first_name,last_name,email").eq("organization_id",organizationId).is("deleted_at",null).order("first_name")
    ]);
    next.companies=companyResult.error?[]:(companyResult.data??[]) as Row[];
    next.contacts=contactResult.error?[]:(contactResult.data??[]) as Row[];
    if(companyResult.error)failures.push("Companies: "+companyResult.error.message);
    if(contactResult.error)failures.push("Contacts: "+contactResult.error.message);
    setData(current=>({...current,...next}));
-   const org=await supabase.from("organizations").select("name,currency").eq("id",organizationId).single();
+   const org=await client.from("organizations").select("name,currency").eq("id",organizationId).single();
    if(org.error)failures.push("Organization: "+org.error.message);else{setOrgName(org.data.name);setCurrency(org.data.currency||"INR");}
    if(permissionFailures.length&&!Object.values(allowed).some(Boolean))failures.push("Workspace permissions could not be verified.");
    if(failures.length)setError(failures.slice(0,3).join(" · "));

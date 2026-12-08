@@ -1,15 +1,15 @@
-import { FormEvent, lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
-import PublicSite from "./components/PublicSite";
+import { FormEvent, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ArrowUpRight, Bell, Check, ChevronRight, Command, LayoutGrid, Plus, Search, ShieldCheck, Sparkles, Target, Zap, LoaderCircle, LogOut, Pencil, Trash2, Play, Pause, RotateCcw, Users, Activity, GraduationCap, Briefcase, FolderKanban, CheckSquare, FileText, BarChart3, Wallet, Store, Bot, Settings, Building2 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
-import WorkspaceManagement from "./components/WorkspaceManagement";
-import EducationManagement from "./components/EducationManagement";
-import CRMManagement from "./components/CRMManagement";
-import BusinessProfile from "./components/BusinessProfile";
-import AuthExperience from "./components/AuthExperience";
-import NotificationsCenter from "./components/NotificationsCenter";
+const PublicSite = lazy(() => import("./components/PublicSite"));
+const WorkspaceManagement = lazy(() => import("./components/WorkspaceManagement"));
+const EducationManagement = lazy(() => import("./components/EducationManagement"));
+const CRMManagement = lazy(() => import("./components/CRMManagement"));
+const BusinessProfile = lazy(() => import("./components/BusinessProfile"));
+const AuthExperience = lazy(() => import("./components/AuthExperience"));
+const NotificationsCenter = lazy(() => import("./components/NotificationsCenter"));
 
 const SalesWorkspace = lazy(() => import("./components/SalesWorkspace"));
 const BusinessOperationsLive = lazy(() => import("./components/BusinessOperationsLive"));
@@ -23,26 +23,86 @@ const demoTasks: Task[] = [
   { id: "demo-3", title: "Prepare the weekly execution plan", status: "in_progress", priority: "medium", due_date: null, project_id: "demo" }
 ];
 
+const DASHBOARD_VIEW_SLUGS: Record<string, string> = {
+  Overview: "overview",
+  Projects: "projects",
+  Tasks: "tasks",
+  CRM: "crm",
+  Sales: "sales",
+  "Company Profile": "company-profile",
+  Business: "business",
+  Analytics: "analytics",
+  Finance: "finance",
+  Documents: "documents",
+  Team: "team",
+  Education: "education",
+  Focus: "focus",
+  Activity: "activity",
+  Marketplace: "marketplace",
+  "AI Copilot": "ai-copilot",
+  Settings: "settings",
+};
+const DASHBOARD_VIEWS_BY_SLUG = Object.fromEntries(
+  Object.entries(DASHBOARD_VIEW_SLUGS).map(([name, slug]) => [slug, name])
+) as Record<string, string>;
+
+function dashboardViewFromSearch(search: string) {
+  const slug = new URLSearchParams(search).get("view") ?? "overview";
+  return DASHBOARD_VIEWS_BY_SLUG[slug] ?? "Overview";
+}
+
+function inviteLoginPath(vertical: "business" | "education", token: string) {
+  const params = new URLSearchParams({ vertical, invite: token });
+  return "/login?" + params.toString();
+}
+
+function workspaceInvitePath(vertical: "business" | "education", token: string) {
+  return "/?vertical=" + vertical + "#invite=" + encodeURIComponent(token);
+}
+
 export default function App() {
   const location = useLocation();
+  const navigate = useNavigate();
   const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [tasks, setTasks] = useState<Task[]>(demoTasks);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState("");
   const [organizationId, setOrganizationId] = useState<string | null>(null);
   const [newTask, setNewTask] = useState("");
   const [organizationName, setOrganizationName] = useState("MONK Studio");
-  const [organizationVertical, setOrganizationVertical] = useState<"business" | "education">(new URLSearchParams(window.location.search).get("vertical") === "education" ? "education" : "business");
+  const [organizationVertical, setOrganizationVertical] = useState<"business" | "education">(new URLSearchParams(location.search).get("vertical") === "education" ? "education" : "business");
   const [organizationSlug, setOrganizationSlug] = useState("monk-studio");
   const [projectName, setProjectName] = useState("MONK Workspace");
   const [projectCode, setProjectCode] = useState("MONK-001");
-  const [active, setActive] = useState("Overview");
+  const [active, setActive] = useState(() => dashboardViewFromSearch(location.search));
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const [focusSeconds, setFocusSeconds] = useState(25 * 60);
   const [focusRunning, setFocusRunning] = useState(false);
+  const invitationAttempts = useRef(new Set<string>());
+  const inviteHashParams = new URLSearchParams(location.hash.replace(/^#/, ""));
+  const inviteSearchParams = new URLSearchParams(location.search);
+  const inviteToken = inviteHashParams.get("invite") ?? inviteSearchParams.get("invite");
+  const requestedInviteVertical = inviteHashParams.get("vertical") ?? inviteSearchParams.get("vertical");
+  const inviteVertical = requestedInviteVertical === "education" ? "education" : "business";
+
+  const navigateToView = useCallback((view: string, replace = false) => {
+    setActive(view);
+    const params = new URLSearchParams(location.search);
+    params.delete("invite");
+    params.set("vertical", organizationVertical);
+    const slug = DASHBOARD_VIEW_SLUGS[view];
+    if (slug && view !== "Overview") params.set("view", slug);
+    else params.delete("view");
+    navigate({
+      pathname: "/",
+      search: params.toString() ? `?${params.toString()}` : "",
+      hash: "",
+    }, { replace });
+  }, [location.search, navigate, organizationVertical]);
 
   const loadWorkspace = useCallback(async () => {
     if (!supabase || !session) return;
@@ -96,12 +156,33 @@ export default function App() {
       setLoading(false);
     }
   }, [session, projectId]);
+  const loadWorkspaceRef = useRef(loadWorkspace);
 
   useEffect(() => {
-    if (!supabase) return;
+    loadWorkspaceRef.current = loadWorkspace;
+  }, [loadWorkspace]);
+
+  useEffect(() => {
+    if (!supabase) {
+      setAuthReady(true);
+      return;
+    }
     let alive = true;
-    supabase.auth.getSession().then(({ data }) => { if (alive) setSession(data.session); });
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => { if (alive) setSession(next); });
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!alive) return;
+      if (error) console.warn("MONK session restoration failed", error.message);
+      setSession(data.session);
+      setAuthReady(true);
+    }).catch(error => {
+      if (!alive) return;
+      console.warn("MONK session restoration failed", error);
+      setAuthReady(true);
+    });
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+      if (!alive) return;
+      setSession(next);
+      setAuthReady(true);
+    });
     return () => { alive = false; data.subscription.unsubscribe(); };
   }, []);
 
@@ -117,9 +198,9 @@ export default function App() {
   }, [session, organizationId]);
 
   useEffect(() => {
-    if (organizationVertical === "education" && ["CRM", "Company Profile", "Sales", "Business", "Analytics", "Finance"].includes(active)) setActive("Overview");
-    if (organizationVertical !== "education" && active === "Education") setActive("Overview");
-  }, [organizationVertical, active]);
+    if (organizationVertical === "education" && ["CRM", "Company Profile", "Sales", "Business", "Analytics", "Finance"].includes(active)) navigateToView("Overview", true);
+    if (organizationVertical !== "education" && active === "Education") navigateToView("Overview", true);
+  }, [organizationVertical, active, navigateToView]);
 
   useEffect(() => {
     if (location.pathname === "/login") {
@@ -141,6 +222,7 @@ export default function App() {
     const params = new URLSearchParams(location.search);
     const vertical = params.get("vertical");
     if (vertical === "education" || vertical === "business") setOrganizationVertical(vertical);
+    setActive(dashboardViewFromSearch(location.search));
   }, [location.search]);
 
   useEffect(() => {
@@ -156,21 +238,25 @@ export default function App() {
   }, [focusSeconds]);
 
   useEffect(() => {
-    if (!session || !supabase) return;
-    const token = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("invite") ?? new URLSearchParams(window.location.search).get("invite");
-    if (!token) return;
-    let active = true;
+    if (!session || !supabase || !inviteToken || invitationAttempts.current.has(inviteToken)) return;
+    invitationAttempts.current.add(inviteToken);
+    if (!/^[a-f0-9]{64}$/i.test(inviteToken)) {
+      setWorkspaceError("This invitation link is invalid. Ask the workspace administrator for a new link.");
+      return;
+    }
+    let alive = true;
     void (async () => {
-      const { error } = await supabase.rpc("accept_organization_invitation", { invite_token: token });
-      if (!active) return;
+      const { error } = await supabase.rpc("accept_organization_invitation", { invite_token: inviteToken });
+      if (!alive) return;
       if (error) { setWorkspaceError(error.message); return; }
-      window.history.replaceState({}, "", window.location.pathname + window.location.search);
       setWorkspaceError("");
-      setActive("Team");
-      await loadWorkspace();
-    })();
-    return () => { active = false; };
-  }, [session, loadWorkspace, location.hash, location.search]);
+      navigateToView("Team", true);
+      await loadWorkspaceRef.current();
+    })().catch(error => {
+      if (alive) setWorkspaceError(error instanceof Error ? error.message : "The invitation could not be accepted.");
+    });
+    return () => { alive = false; };
+  }, [session, location.hash, location.search, inviteToken, navigateToView]);
 
   async function createOrganization(e: FormEvent) {
     e.preventDefault();
@@ -275,8 +361,23 @@ export default function App() {
   const openTasks = tasks.length - completed;
   const nav = [{ name: "Overview", icon: LayoutGrid, group: "WORKSPACE" }, { name: "Projects", icon: FolderKanban, group: "WORKSPACE" }, { name: "Tasks", icon: CheckSquare, group: "WORKSPACE" }, ...(organizationVertical === "business" ? [{ name: "CRM", icon: Briefcase, group: "GROWTH" }, { name: "Sales", icon: BarChart3, group: "GROWTH" }, { name: "Company Profile", icon: Building2, group: "MANAGE" }, { name: "Business", icon: Building2, group: "MANAGE" }, { name: "Analytics", icon: Activity, group: "MANAGE" }, { name: "Finance", icon: Wallet, group: "MANAGE" }] : []), ...(organizationVertical === "business" ? [{ name: "Documents", icon: FileText, group: "WORKSPACE" }] : []), { name: "Team", icon: Users, group: "MANAGE" }, { name: "Marketplace", icon: Store, group: "EXPLORE" }, { name: "AI Copilot", icon: Bot, group: "EXPLORE" }, ...(organizationVertical === "education" ? [{ name: "Education", icon: GraduationCap, group: "MANAGE" }] : []), { name: "Focus", icon: Target, group: "PERSONAL" }, { name: "Settings", icon: Settings, group: "PERSONAL" }];
 
-  if (["/login", "/signup", "/forgot-password", "/reset-password", "/auth/callback"].includes(location.pathname)) return <AuthExperience />;
+  const authRoutes = ["/login", "/signup", "/forgot-password", "/reset-password", "/auth/callback"];
+  if (authRoutes.includes(location.pathname)) {
+    if (!authReady && ["/login", "/signup"].includes(location.pathname)) {
+      return <main className="auth-page"><section className="auth-card" role="status">Checking your secure session…</section></main>;
+    }
+    if (authReady && session && ["/login", "/signup"].includes(location.pathname)) {
+      return <Navigate to={inviteToken ? workspaceInvitePath(inviteVertical, inviteToken) : "/"} replace />;
+    }
+    return <AuthExperience />;
+  }
   if (location.pathname === "/thank-you") return <PublicSite />;
+  if (inviteToken && !authReady) {
+    return <main className="auth-page"><section className="auth-card" role="status">Checking your secure session…</section></main>;
+  }
+  if (inviteToken && !session && location.pathname === "/") {
+    return <Navigate to={inviteLoginPath(inviteVertical, inviteToken)} replace />;
+  }
   if (!session) return <PublicSite />;
 
   if (isSupabaseConfigured && session && !workspaceReady) return (
@@ -344,7 +445,7 @@ export default function App() {
       <aside className="sidebar">
         <a className="brand" href="#"><img className="brand-mark-image" src="/brand/monk-icon.svg" alt="" /> MONK<span className="brand-dot">.</span></a>
         <div className="workspace-switch"><div className="workspace-avatar">M</div><div><strong>{organizationName}</strong><small>{projects.find(p => p.id === projectId)?.name ?? "Personal workspace"}</small></div><ChevronRight size={15} /></div>
-        <nav className="monk-navigation">{["WORKSPACE","GROWTH","MANAGE","EXPLORE","PERSONAL"].map(group => <section className="nav-section" key={group}><p className="side-label">{group}</p>{nav.filter(item => item.group === group).map(item => <button key={item.name} className={active === item.name ? "nav-item selected" : "nav-item"} onClick={() => setActive(item.name)}><item.icon size={16} /><span>{item.name}</span>{item.name === "Projects" && <span className="nav-count">{projects.length}</span>}</button>)}</section>)}</nav>
+        <nav className="monk-navigation">{["WORKSPACE","GROWTH","MANAGE","EXPLORE","PERSONAL"].map(group => <section className="nav-section" key={group}><p className="side-label">{group}</p>{nav.filter(item => item.group === group).map(item => <button key={item.name} className={active === item.name ? "nav-item selected" : "nav-item"} onClick={() => navigateToView(item.name)}><item.icon size={16} /><span>{item.name}</span>{item.name === "Projects" && <span className="nav-count">{projects.length}</span>}</button>)}</section>)}</nav>
         <div className="sidebar-bottom"><div className="secure"><ShieldCheck size={16} /><span><b>Private by design</b><small>Organization-scoped access.</small></span></div>
           <button className="profile" onClick={async () => { await supabase?.auth.signOut(); setSession(null); }}><div className="profile-avatar">{session?.user.email?.[0]?.toUpperCase() ?? "P"}</div><span><b>{session?.user.email ?? "Preview mode"}</b><small>{session ? "Signed in" : "Local demo"}</small></span><LogOut size={14} /></button>
         </div>
@@ -352,7 +453,7 @@ export default function App() {
       <main className="main">
         <header className="topbar"><div className="crumb"><span className="crumb-mark">M</span> Workspace <span>/</span> {active}</div><div className="top-actions"><button className="icon-btn" aria-label="Search"><Search size={18} /></button>{organizationId && session ? <NotificationsCenter organizationId={organizationId} userId={session.user.id} /> : <button className="icon-btn" aria-label="Notifications" disabled><Bell size={18} /></button>}<div className="top-avatar">P</div></div></header>
         <div className="content">
-          <div className="welcome-row"><div><p className="eyebrow"><Sparkles size={13} /> THE OPERATING SYSTEM FOR YOUR WORK</p><h1>{active === "Overview" ? "One workspace. Entire operation." : active === "Tasks" ? "Turn plans into progress." : active === "Focus" ? "Protect your focus." : `${active}, in one place.`}<span>.</span></h1><p className="muted">{active === "Overview" ? "Projects, customers, people and execution — connected in one calm workspace." : `Bring your ${active.toLowerCase()} workflow into the MONK workspace.`}</p></div>{(["Overview","Tasks","Focus"].includes(active)) && <button className="primary" onClick={() => { setActive("Tasks"); window.setTimeout(() => document.getElementById("new-task")?.focus(), 0); }}><Plus size={17} /> New task</button>}</div>
+          <div className="welcome-row"><div><p className="eyebrow"><Sparkles size={13} /> THE OPERATING SYSTEM FOR YOUR WORK</p><h1>{active === "Overview" ? "One workspace. Entire operation." : active === "Tasks" ? "Turn plans into progress." : active === "Focus" ? "Protect your focus." : `${active}, in one place.`}<span>.</span></h1><p className="muted">{active === "Overview" ? "Projects, customers, people and execution — connected in one calm workspace." : `Bring your ${active.toLowerCase()} workflow into the MONK workspace.`}</p></div>{(["Overview","Tasks","Focus"].includes(active)) && <button className="primary" onClick={() => { navigateToView("Tasks"); window.setTimeout(() => document.getElementById("new-task")?.focus(), 0); }}><Plus size={17} /> New task</button>}</div>
           {!isSupabaseConfigured && <div className="config-banner"><Zap size={17} /><span><b>Preview mode</b> — add Supabase environment variables to enable persistent tasks and authentication.</span></div>}
           {workspaceError && <div className="error-banner" role="alert">{workspaceError}<button onClick={() => void loadWorkspace()}>Retry</button></div>}
           {loading && <div className="loading-line"><LoaderCircle size={15} /> Syncing workspace…</div>}

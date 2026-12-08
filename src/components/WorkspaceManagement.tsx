@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Activity, Archive, Building2, Check, ChevronDown, Copy, MailPlus, Pencil, Plus, RefreshCw, Shield, Trash2, Users } from "lucide-react";
 import { supabase } from "../lib/supabase";
-import { sendOrganizationInvitation } from "../lib/invitationEmail";
+import { buildOrganizationInvitationUrl, sendOrganizationInvitation } from "../lib/invitationEmail";
 
 type Project = { id: string; name: string; code: string; description?: string | null; due_date?: string | null; visibility?: "internal" | "client_visible"; status?: "draft" | "active" | "at_risk" | "in_review" | "completed" };
 type Member = { member_id: string; user_id: string; email: string; full_name: string; role: string; status: string; created_at: string };
@@ -189,7 +189,7 @@ export default function WorkspaceManagement({ view, organizationId, organization
       const row = Array.isArray(data) ? data[0] : data;
       if (!row?.invitation_token) setError("Invitation was created, but no one-time token was returned. Check the invitation list before retrying.");
       else {
-        const url = `${window.location.origin}/#invite=${encodeURIComponent(row.invitation_token)}`;
+        const url = buildOrganizationInvitationUrl(row.invitation_token, organizationVertical);
         setInviteUrl(url); setInviteEmail("");
         const delivery = await sendOrganizationInvitation(organizationId, inviteEmail.trim(), inviteRole, row.invitation_token);
         setInviteDelivery(delivery.message);

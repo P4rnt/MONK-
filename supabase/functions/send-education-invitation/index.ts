@@ -79,10 +79,11 @@ Deno.serve(async (request) => {
   if (invitation.invited_by !== userData.user.id) return json(403, { error: "Only the original inviter can send this invitation." });
   if (String(invitation.email).toLowerCase() !== email || invitation.role !== role) return json(400, { error: "Invitation email or role does not match." });
   if (invitation.accepted_at || invitation.revoked_at || new Date(invitation.expires_at).getTime() <= Date.now()) return json(410, { error: "This invitation is no longer active." });
-  const { data: organization, error: organizationError } = await admin.from("organizations").select("name").eq("id", organizationId).maybeSingle();
+  const { data: organization, error: organizationError } = await admin.from("organizations").select("name,vertical").eq("id", organizationId).maybeSingle();
   if (organizationError || !organization) return json(404, { error: "Organization not found." });
 
-  const inviteUrl = appUrl + "/#invite=" + encodeURIComponent(token);
+  const vertical = organization.vertical === "education" ? "education" : "business";
+  const inviteUrl = appUrl + "/#invite=" + encodeURIComponent(token) + "&vertical=" + vertical;
   const safeOrg = escapeHtml(organization.name);
   const safeRole = escapeHtml(role.replaceAll("_", " "));
   const expiry = escapeHtml(new Date(invitation.expires_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }));

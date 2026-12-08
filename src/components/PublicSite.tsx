@@ -6,7 +6,7 @@ import IndiaInstitutionDirectory from "./IndiaInstitutionDirectory";
 import LegalPage, { CookieNotice } from "./LegalPages";
 import SupportTrustPages, { isSupportTrustRoute } from "./SupportTrustPages";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, GraduationCap, Store, Users, BookOpen, ShieldCheck, BarChart3, CalendarDays, ClipboardList, Package, Receipt, Menu, X, CheckCircle2, Search, Layers3, Workflow, ChevronRight, Mail, Github, Instagram, Linkedin, Youtube } from "lucide-react";
+import { ArrowRight, ArrowUpRight, GraduationCap, Store, Users, BookOpen, ShieldCheck, BarChart3, CalendarDays, ClipboardList, Package, Receipt, FileText, Menu, X, CheckCircle2, Layers3, Workflow, ChevronRight, Mail, Github, Instagram, Linkedin, Youtube } from "lucide-react";
 
 type Portal = "campus" | "business";
 
@@ -18,7 +18,7 @@ const PUBLIC_PAGE_METADATA: Record<string, { title: string; description: string 
   "/updates": { title: "MONK Updates — Product Progress", description: "Read product updates and development notes for the MONK Campus and Business workspaces." },
   "/faq": { title: "MONK FAQ — Accounts, Workspaces & Access", description: "Find answers about MONK accounts, Campus and Business workspaces, previews, access and support." },
   "/campus": { title: "MONK Campus — College & Institution Workspaces", description: "Explore a connected workspace concept for colleges, polytechnics, students, faculty and institution teams." },
-  "/directory": { title: "India Institution Directory — MONK", description: "Search published Indian universities, colleges and specialist institutions with source-aware verification information." },
+  "/directory": { title: "India Institution Directory — MONK", description: "Explore an evolving India-wide institution directory. Coverage is incomplete; each public listing is subject to source and verification review." },
   "/business": { title: "MONK Business — Business Operations Workspace", description: "Explore customer, inventory, orders and team workflows in the MONK Business workspace." },
   "/contact": { title: "Contact MONK — Support & Enquiries", description: "Contact the MONK team about account access, product questions, technical issues or privacy requests." },
   "/support/tickets": { title: "Support Tickets — MONK", description: "Submit a support request to MONK or review the local reference details available in this browser." },
@@ -58,7 +58,8 @@ function updatePublicPageMetadata(pathname: string) {
     element.content = content;
   };
   setMeta("description", metadata.description);
-  const privatePath = ["/support/tickets", "/privacy-center", "/cookies/preferences", "/status", "/offline", "/maintenance", "/error", "/thank-you"].includes(path) || /^\/support\/tickets\//.test(path);
+  // Directory indexing stays paused until published coverage and source permissions are independently verified.
+  const privatePath = ["/directory", "/support/tickets", "/privacy-center", "/cookies/preferences", "/status", "/offline", "/maintenance", "/error", "/thank-you"].includes(path) || /^\/support\/tickets\//.test(path);
   setMeta("robots", privatePath ? "noindex, nofollow" : "index, follow, max-image-preview:large");
 
   let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
@@ -80,15 +81,15 @@ function updatePublicPageMetadata(pathname: string) {
   setProperty("og:title", metadata.title);
   setProperty("og:description", metadata.description);
   setProperty("og:url", canonical.href);
-  setProperty("og:image", "https://monk.monster/brand/monk-share-placeholder.svg");
+  setProperty("og:image", "https://monk.monster/brand/monk-share.png");
   setProperty("og:image:width", "1200");
   setProperty("og:image:height", "630");
-  setProperty("og:image:alt", "MONK Campus and Business workspaces — share image placeholder");
+  setProperty("og:image:alt", "MONK is an independent product in development, with Campus and Business workspaces.");
   setMeta("twitter:card", "summary_large_image");
   setMeta("twitter:title", metadata.title);
   setMeta("twitter:description", metadata.description);
-  setMeta("twitter:image", "https://monk.monster/brand/monk-share-placeholder.svg");
-  setMeta("twitter:image:alt", "MONK Campus and Business workspaces — share image placeholder");
+  setMeta("twitter:image", "https://monk.monster/brand/monk-share.png");
+  setMeta("twitter:image:alt", "MONK is an independent product in development, with Campus and Business workspaces.");
 }
 
 const campusFeatures = [
@@ -100,12 +101,12 @@ const campusFeatures = [
   { icon: BarChart3, title: "Institution insights", desc: "Attendance trends, academic progress and department-level summaries." }
 ];
 const businessFeatures = [
-  { icon: Users, title: "Customer relationship", desc: "Customer records, enquiries, follow-ups, notes and sales pipeline." },
-  { icon: Package, title: "Products & inventory", desc: "Products, stock levels, categories, suppliers and low-stock visibility." },
-  { icon: Receipt, title: "Orders & invoices", desc: "Sales records, invoices, payment status and simple order tracking." },
-  { icon: CalendarDays, title: "Bookings & work", desc: "Appointments, service jobs, team assignments and due dates." },
-  { icon: BarChart3, title: "Business insights", desc: "Revenue, sales activity, outstanding payments and team performance." },
-  { icon: Workflow, title: "Workflow automation", desc: "Reusable reminders, status updates and connected business processes." }
+  { icon: Users, title: "Customers & sales activity", desc: "Keep customer and company records, deals, and follow-up activities together." },
+  { icon: Package, title: "Products & inventory", desc: "Maintain a product catalog, warehouses, stock balances, and inventory movements." },
+  { icon: ClipboardList, title: "Sales orders", desc: "Create orders from catalog items, track their status, and record fulfilment." },
+  { icon: Receipt, title: "Invoices & payments", desc: "Issue invoices from orders and record payments against outstanding balances." },
+  { icon: BarChart3, title: "Operational reports", desc: "Review saved pipeline, order, invoice, activity, and stock records." },
+  { icon: FileText, title: "Business documents", desc: "Organize workspace documents with access checks and file restrictions." }
 ];
 
 function MonkMark({ large = false }: { large?: boolean }) {
@@ -201,18 +202,18 @@ function Footer() {
       <div className="footer-panel-content">
         <span className="footer-panel-kicker">THE NEXT CHAPTER / 2026</span>
         <h2 id="footer-feature-title">Ideas move<br/><em>everything forward.</em></h2>
-        <p>Product stories, useful updates and new releases from the MONK ecosystem. Stay in the loop as we build.</p>
-        <form className="footer-newsletter" onSubmit={requestNewsletter}>
+        <p>Occasional product updates from MONK as the independent workspace project develops.</p>
+        <form className="footer-newsletter" aria-label="Prepare an email request for product updates" onSubmit={requestNewsletter}>
           <label className="sr-only" htmlFor="monk-newsletter-email">Your email address</label>
           <input id="monk-newsletter-email" type="email" required maxLength={254} value={newsletterEmail} onChange={event=>setNewsletterEmail(event.target.value)} placeholder="Your email address" autoComplete="email"/>
-          <button type="submit" aria-label="Request MONK newsletter subscription"><ArrowRight size={20}/></button>
+          <button type="submit" aria-label="Open a prefilled email request for MONK product updates"><ArrowRight size={20}/></button>
         </form>
-        <p className="footer-newsletter-note">No spam. Your email app will open with a subscription request addressed to MONK.</p>
+        <p className="footer-newsletter-note" role="note">This does not subscribe you automatically. Submitting opens your email app with a prefilled request to admin@monk.monster; sending it is up to you.</p>
       </div>
       <div className="footer-panel-bottom">
         <p>Have a question? <a href="mailto:admin@monk.monster">admin@monk.monster</a></p>
         <div className="footer-socials" aria-label="MONK social links">
-          <a href="https://github.com/mrprashant9339-crypto/MONK-" target="_blank" rel="noreferrer" aria-label="MONK on GitHub"><Github size={19}/></a>
+          <a href="https://github.com/P4rnt/MONK-" target="_blank" rel="noreferrer" aria-label="MONK on GitHub"><Github size={19}/></a>
           <span aria-label="Instagram profile coming soon" title="Instagram profile coming soon"><Instagram size={19}/></span>
           <span aria-label="LinkedIn profile coming soon" title="LinkedIn profile coming soon"><Linkedin size={19}/></span>
           <span aria-label="YouTube channel coming soon" title="YouTube channel coming soon"><Youtube size={19}/></span>
@@ -258,7 +259,7 @@ function AboutPage() {
     </section>
     <section className="project-info-section about-status">
       <div><span className="section-kicker">PROJECT STATUS</span><h2>Independently built.<br/><em>Still in development.</em></h2><p>MONK is not currently presented as an incorporated company, government portal, college authority or accredited institution. Public previews may change, and sample records are illustrative unless clearly identified otherwise.</p></div>
-      <div className="about-status-card"><span className="status-dot"/> <strong>Development status</strong><b>Active development</b><small>Product scope, integrations and release readiness are being verified in stages.</small><a href="https://github.com/mrprashant9339-crypto/MONK-" target="_blank" rel="noreferrer"><Github size={15}/> View public code repository <ArrowUpRight size={14}/></a></div>
+      <div className="about-status-card"><span className="status-dot"/> <strong>Development status</strong><b>Active development</b><small>Product scope, integrations and release readiness are being verified in stages.</small><a href="https://github.com/P4rnt/MONK-" target="_blank" rel="noreferrer"><Github size={15}/> View public code repository <ArrowUpRight size={14}/></a></div>
     </section>
     <section className="project-info-contact"><div><span className="section-kicker">CONTACT</span><h2>Questions about MONK?</h2><p>For project, account or responsible disclosure enquiries.</p></div><a href="mailto:admin@monk.monster"><Mail size={16}/> admin@monk.monster <ArrowUpRight size={15}/></a></section>
   </main><Footer/></>;
@@ -274,7 +275,7 @@ function ProjectInfoPage({ page }: { page: "documentation" | "updates" | "faq" }
       {title:"Can I create an account?",desc:"You can open the signup flow when authentication is available. Account creation may require email verification and an organization workspace setup; a public preview alone does not mean an account has been created.",href:"/login?mode=signup",label:"Open signup"},
       {title:"What is MONK Campus?",desc:"MONK Campus is the education workspace concept for institutions, departments, students, faculty and academic operations. Institution administrators control roles and access to real records.",href:"/campus",label:"Explore Campus"},
       {title:"What is MONK Business?",desc:"MONK Business is the business workspace concept for customer relationships, sales opportunities, projects and operational workflows. The public business preview uses fictional sample data.",href:"/business",label:"Explore Business"},
-      {title:"Is the college directory a complete India-wide directory?",desc:"No. The current public page is labelled a Bihar Polytechnic preview and explicitly says it is not a complete live admission directory. Verify affiliation, courses and admissions with the relevant official institution or authority.",href:"/campus#college-directory",label:"View directory preview"},
+      {title:"Is the institution directory complete or officially endorsed?",desc:"No. It is an evolving directory, not a complete national census or regulator endorsement. Only records approved for publication after source and verification review should appear. Search indexing for the dedicated directory page is paused until coverage and source permissions are verified; check affiliation, courses and admissions with the institution or relevant authority.",href:"/directory",label:"View directory status"},
       {title:"Does MONK currently charge for subscriptions?",desc:"The current public release does not offer a paid subscription, accept payment or process purchases. If paid plans are introduced, prices and terms must be shown before checkout.",href:"/refunds",label:"Read refund policy"},
       {title:"How do I submit a support or privacy request?",desc:"Use the Contact page for a server-stored support ticket. Data-rights and security-disclosure pages currently prepare an email draft for you to review and send; they do not submit those drafts to the MONK server.",href:"/contact",label:"Contact MONK"}
     ] }
@@ -286,37 +287,47 @@ function ProjectInfoPage({ page }: { page: "documentation" | "updates" | "faq" }
   </main><Footer/></>;
 }
 
-function PortalCard({ portal, title, desc, points, onClick }: { portal: Portal; title: string; desc: string; points: string[]; onClick: () => void }) {
-  const Icon = portal === "campus" ? GraduationCap : Store;
-  return <button className={`portal-card ${portal}`} onClick={onClick}><span className="portal-card-top"><span className="portal-icon"><Icon size={25}/></span><span className="portal-arrow"><ArrowUpRight size={19}/></span></span><span className="portal-kicker">{portal === "campus" ? "FOR EDUCATION" : "FOR COMMERCE & TEAMS"}</span><strong>{title}</strong><span className="portal-desc">{desc}</span><span className="portal-points">{points.map(p => <span key={p}><CheckCircle2 size={14}/>{p}</span>)}</span><span className="portal-explore">Explore {portal === "campus" ? "Campus" : "Business"} <ArrowRight size={16}/></span></button>;
-}
 function HomePage() {
   const navigate = useNavigate();
-  const capabilityCards = [
-    { icon: GraduationCap, label: "01 / CAMPUS", title: "Academic life, in sync.", desc: "Bring people, classes, notices, attendance and institution workflows into one structured space.", tone: "pink" },
-    { icon: Store, label: "02 / BUSINESS", title: "Daily operations, clearer.", desc: "Keep customer conversations, products, orders, bookings and team work connected.", tone: "yellow" },
-    { icon: ShieldCheck, label: "03 / FOUNDATION", title: "Access with purpose.", desc: "Keep each workspace organized around roles, permissions and the information people need.", tone: "ink" }
+  const workflow = [
+    { icon: Users, title: "Customer lead", detail: "Record the source, contact and next step." },
+    { icon: Package, title: "Product & stock", detail: "Maintain the catalog and record stock movements." },
+    { icon: Receipt, title: "Sales order", detail: "Build an order from active catalog items." },
+    { icon: CheckCircle2, title: "Invoice & payment", detail: "Issue an invoice and record payment status." },
   ];
-  const workflowCards = [
-    { n: "01", icon: Layers3, title: "Choose a workspace", desc: "Start with Campus or Business. Each has a focused product experience." },
-    { n: "02", icon: Search, title: "Explore the flow", desc: "Understand the tools and sample journeys before creating an account." },
-    { n: "03", icon: Users, title: "Bring your people", desc: "Set up your organization and invite the right teammates." },
-    { n: "04", icon: Workflow, title: "Move work forward", desc: "Coordinate daily activity in one connected workspace." }
-  ];
-  return <><ScrollProgress/><Header/><main className="public-main">
-    <section className="home-hero"><div className="hero-copy"><span className="eyebrow-pill"><span/> TWO PURPOSES. ONE CONNECTED PLATFORM.</span><h1>Make room for<br/><em>what moves you.</em></h1><h2 className="hero-product-promise">College operations and business workflows, in one clear workspace.</h2><p className="hero-lede">MONK gives institutions a focused space for academic coordination and gives businesses a clearer way to manage customers, products, orders and teams.</p><div className="hero-actions hero-audience-actions"><button className="button-dark" onClick={() => navigate("/campus")}>I run a college <span>Explore Campus</span> <ArrowRight size={17}/></button><button className="button-light" onClick={() => navigate("/business")}>I run a business <span>Explore Business</span> <ArrowRight size={17}/></button></div><div className="hero-trust"><span><ShieldCheck size={15}/> Private by design</span><span><Layers3 size={15}/> Built around your work</span></div></div>
-      <div className="hero-art" aria-label="Animated MONK product preview"><div className="hero-orbit orbit-one"/><div className="hero-orbit orbit-two"/><div className="hero-glow"/><div className="hero-m"><MonkMark large/></div><div className="float-chip chip-campus"><GraduationCap size={17}/><span><b>Campus</b><small>People · Learning</small></span></div><div className="float-chip chip-business"><Store size={17}/><span><b>Business</b><small>Customers · Growth</small></span></div><div className="float-chip chip-secure"><ShieldCheck size={15}/> Secure workspaces</div><div className="hero-spark spark-a">✳</div><div className="hero-spark spark-b">✳</div></div>
+  return <><ScrollProgress/><Header/><main className="public-main monk-home">
+    <section className="home-hero home-business-hero">
+      <div className="hero-copy">
+        <span className="eyebrow-pill"><span/> AN INDEPENDENT PRODUCT IN DEVELOPMENT</span>
+        <h1>Leads, stock<br/><em>and orders.</em></h1>
+        <h2 className="hero-product-promise">Keep the next step visible, from first enquiry to invoice.</h2>
+        <p className="hero-lede">MONK Business is being built around customer records, sales activity, products, stock, orders and invoices—the work small teams already keep across different places.</p>
+        <div className="hero-actions hero-audience-actions">
+          <button className="button-dark" onClick={() => navigate("/business#business-demo")}>See the current preview <ArrowRight size={17}/></button>
+          <button className="button-light" onClick={() => navigate("/contact")}>Contact the project <Mail size={16}/></button>
+        </div>
+        <p className="home-access-note">The preview is not a live customer workspace. Account access and organisation setup may require verification or an invitation.</p>
+        <p className="home-secondary-path">Looking for education workflows? <a href="/campus" onClick={event => { event.preventDefault(); navigate("/campus"); }}>Explore MONK Campus <ArrowUpRight size={14}/></a></p>
+      </div>
+      <div className="hero-art home-workflow-art" aria-label="Illustrative business workflow covered by the current preview">
+        <div className="home-workflow-panel">
+          <div className="home-workflow-heading"><span>MONK BUSINESS / CURRENT SCOPE</span><span>ILLUSTRATION</span></div>
+          <div className="home-workflow-rules" aria-hidden="true"><i/><i/><i/></div>
+          <ol className="home-workflow-list">{workflow.map((step, index) => <li className="home-workflow-step" key={step.title}>
+            <span className="home-workflow-number">0{index + 1}</span>
+            <span className="home-workflow-icon"><step.icon size={17}/></span>
+            <span className="home-workflow-copy"><b>{step.title}</b><small>{step.detail}</small></span>
+          </li>)}</ol>
+          <p className="home-workflow-foot"><ShieldCheck size={14}/> Schematic only · no live customer or transaction data</p>
+        </div>
+      </div>
     </section>
-    <section className="brand-marquee" aria-label="MONK platform principles"><div className="brand-marquee-track" aria-hidden="true">{Array.from({length:4},(_,i)=><span key={i}>MONK <i>✳</i> CONNECT <i>✳</i> ORGANIZE <i>✳</i> CREATE <i>✳</i> MOVE FORWARD <i>✳</i></span>)}</div></section>
-    <section className="choose-section" id="choose-path"><Reveal><div className="section-intro"><span className="section-kicker">START WITH YOUR PURPOSE</span><h2>One first choice.<br/><em>Your own MONK experience.</em></h2><p>No account needed to explore. Choose the space that matches what you want to do.</p></div></Reveal><div className="portal-grid"><Reveal><PortalCard portal="campus" title="MONK Campus" desc="A connected digital space for colleges, polytechnics, students and faculty." points={["Institution directory & demos","Academic and campus workflows","Role-based college workspace"]} onClick={() => navigate("/campus")}/></Reveal><Reveal><PortalCard portal="business" title="MONK Business" desc="A practical operating space for local shops, service teams and growing startups." points={["Customer & sales management","Inventory, orders and invoices","Team and workflow management"]} onClick={() => navigate("/business")}/></Reveal></div></section>
-    <section className="platform-story-section"><Reveal><div className="platform-story-heading"><span className="section-kicker">ONE FOUNDATION / TWO EXPERIENCES</span><h2>Different work.<br/><em>One connected way forward.</em></h2><p>MONK keeps the product focused: a dedicated experience for institutions, another for businesses, and a shared foundation designed to keep work clear.</p></div></Reveal><div className="platform-story-grid">{capabilityCards.map((card,i)=><Reveal key={card.label}><article className={`platform-story-card story-${card.tone}`}><div className="story-card-top"><span>{card.label}</span><card.icon size={22}/></div><div><h3>{card.title}</h3><p>{card.desc}</p></div><span className="story-card-index">0{i+1}</span></article></Reveal>)}</div></section>
-    <section className="manifesto" id="about"><Reveal><div className="manifesto-mark"><MonkMark large/></div><div><span className="section-kicker">THE MONK IDEA</span><h2>Less scattered work.<br/><em>More meaningful progress.</em></h2><p>MONK is designed as two focused experiences sharing one dependable foundation. Your college sees academic operations. Your business sees customers and execution. Each workspace stays relevant to its purpose.</p></div></Reveal></section>
-    <section className="how-section" id="how-it-works"><Reveal><span className="section-kicker">A SIMPLE START</span><h2>From first visit to<br/><em>your own workspace.</em></h2><p className="how-section-lede">A guided path from exploration to organized teamwork. Start at your own pace.</p></Reveal><div className="steps-grid">{workflowCards.map(step=><Reveal key={step.n}><article className="step-card expanded-step-card"><div className="step-card-icon"><step.icon size={18}/></div><span>{step.n}</span><h3>{step.title}</h3><p>{step.desc}</p></article></Reveal>)}</div></section>
-    <section className="product-preview-section"><div className="product-preview-copy"><Reveal><span className="section-kicker">A WORKSPACE THAT FEELS CLEAR</span><h2>Less switching.<br/><em>More seeing the whole picture.</em></h2><p>Keep everyday work visible with simple overviews, helpful status cues and role-aware spaces. The previews below illustrate the product direction; they are not live customer records.</p><div className="preview-benefit-list"><span><CheckCircle2 size={16}/> Clear at-a-glance summaries</span><span><CheckCircle2 size={16}/> Focused tools for each workspace</span><span><CheckCircle2 size={16}/> Sample data clearly identified</span></div><button className="button-dark" onClick={()=>navigate("/documentation")}>Explore product guide <ArrowUpRight size={16}/></button></Reveal></div><Reveal className="product-ui-reveal"><div className="product-ui-window"><div className="product-ui-topbar"><span className="ui-window-dots"><i/><i/><i/></span><b>MONK / WORKSPACE</b><span className="ui-preview-badge">PREVIEW</span></div><div className="product-ui-body"><aside className="product-ui-sidebar"><div className="ui-sidebar-mark"><MonkMark/></div><span className="ui-sidebar-active"><Layers3 size={14}/> Overview</span><span><Users size={14}/> People</span><span><CalendarDays size={14}/> Schedule</span><span><BarChart3 size={14}/> Insights</span></aside><div className="product-ui-main"><div className="ui-welcome-row"><div><small>YOUR DAY, IN CONTEXT</small><h3>Good things move here.</h3></div><span className="ui-avatar">M</span></div><div className="ui-metric-row"><div><small>Workspace</small><b>Connected</b><i className="ui-meter meter-pink"/></div><div><small>People</small><b>In one place</b><i className="ui-meter meter-yellow"/></div></div><div className="ui-task-list"><small>WORKFLOW SNAPSHOT</small><div><i className="ui-task-check"><CheckCircle2 size={13}/></i><span><b>Plan the next milestone</b><small>Workspace planning</small></span><em>READY</em></div><div><i className="ui-task-check"><CalendarDays size={13}/></i><span><b>Coordinate the team</b><small>Shared schedule</small></span><em>IN FLOW</em></div><div><i className="ui-task-check"><BookOpen size={13}/></i><span><b>Keep resources organized</b><small>Shared knowledge</small></span><em>OPEN</em></div></div></div></div><div className="product-ui-foot"><span><ShieldCheck size={13}/> ROLE-AWARE WORKSPACE</span><span>MONK / 001</span></div></div></Reveal></section>
-    <section className="principles-section"><Reveal><div className="section-intro"><span className="section-kicker">BUILT WITH INTENTION</span><h2>Useful by design.<br/><em>Clear at every step.</em></h2><p>Good software should help people understand what is happening without adding unnecessary complexity.</p></div></Reveal><div className="principles-grid"><Reveal><article><span><ShieldCheck size={20}/></span><h3>Respectful access</h3><p>Workspace information should be available to the people who need it, based on assigned permissions.</p></article></Reveal><Reveal><article><Layers3 size={20}/><h3>Focused experiences</h3><p>Campus and Business stay tailored to their different day-to-day needs.</p></article></Reveal><Reveal><article><Workflow size={20}/><h3>Connected workflows</h3><p>Bring related tasks, records and team activity into a more understandable flow.</p></article></Reveal></div></section>
-    <section className="manifesto closing-manifesto"><Reveal><div><span className="section-kicker">MADE TO GROW WITH YOUR WORK</span><h2>Start simple.<br/><em>Build momentum.</em></h2><p>Explore the public previews, learn how MONK is structured and choose the workspace that fits your next step.</p></div><div className="closing-manifesto-actions"><button className="button-dark" onClick={()=>navigate("/campus")}>Explore Campus <ArrowUpRight size={16}/></button><button className="button-light" onClick={()=>navigate("/business")}>Explore Business <ArrowUpRight size={16}/></button><a href="/faq" onClick={event=>{event.preventDefault();navigate("/faq");}}>Questions? Visit the FAQ <ChevronRight size={15}/></a></div></Reveal></section>
-    <section className="reviews-section" aria-labelledby="reviews-heading"><Reveal><span className="section-kicker">CUSTOMER FEEDBACK</span><h2 id="reviews-heading">Real experiences.<br/><em>Only when verified.</em></h2><p className="reviews-intro">No customer reviews are published yet. This section is reserved for genuine feedback shared by real customers with their permission.</p></Reveal><div className="review-placeholder-grid"><article className="review-placeholder"><span>REVIEW PLACEHOLDER 01</span><p>Reserved for a verified customer review.</p><small>Awaiting real review and publication permission</small></article><article className="review-placeholder"><span>REVIEW PLACEHOLDER 02</span><p>Reserved for a verified customer review.</p><small>Awaiting real review and publication permission</small></article><article className="review-placeholder"><span>REVIEW PLACEHOLDER 03</span><p>Reserved for a verified customer review.</p><small>Awaiting real review and publication permission</small></article></div></section>
-    <section className="closing-cta"><Reveal><span className="section-kicker">YOUR WORK. YOUR WAY.</span><h2>Start with the work<br/>you want to improve.</h2><div><button className="button-dark" onClick={() => navigate("/campus")}>Explore Campus <ArrowUpRight size={16}/></button><button className="button-light" onClick={() => navigate("/business")}>Explore Business <ArrowUpRight size={16}/></button></div></Reveal></section>
+    <section className="home-scope-section" aria-labelledby="home-scope-title">
+      <div className="home-scope-intro"><span className="section-kicker">WHAT THIS PREVIEW COVERS</span><h2 id="home-scope-title">A sale has a few moving parts.<br/><em>Keep them in view.</em></h2><p>The steps shown here map to modules present in the current MONK Business codebase. They are not a promise that every integration is live in production.</p></div>
+      <div className="home-scope-rows">{workflow.map((step, index) => <div className="home-scope-row" key={step.title}><span>0{index + 1}</span><b>{step.title}</b><p>{step.detail}</p><step.icon size={17}/></div>)}</div>
+    </section>
+    <section className="home-campus-note"><div><span className="section-kicker">A SEPARATE CAMPUS WORKSPACE</span><h2>Education work has<br/><em>its own place in MONK.</em></h2><p>MONK Campus is also in development, with institution-focused academic and campus workflows. Its public figures are illustrative, not live student or college records.</p></div><button className="button-light" onClick={() => navigate("/campus")}>Explore Campus <ArrowUpRight size={16}/></button></section>
+    <section className="home-project-note"><div><span className="section-kicker">A NOTE ABOUT THIS PROJECT</span><h2>Independent work.<br/><em>Still being built.</em></h2><p>MONK is not presented as a finished or officially affiliated service. No customer reviews are published; the public previews use fictional examples. If something is unclear, feedback is welcome.</p></div><div className="home-project-links"><a href="/about" onClick={event => { event.preventDefault(); navigate("/about"); }}>Meet the project <ArrowUpRight size={15}/></a><a href="/updates" onClick={event => { event.preventDefault(); navigate("/updates"); }}>Read dated updates <ArrowUpRight size={15}/></a><a href="/contact" onClick={event => { event.preventDefault(); navigate("/contact"); }}>Send feedback <Mail size={15}/></a></div></section>
   </main><Footer/></>;
 }
 function FeatureGrid({ items }: { items: Array<{ icon: LucideIcon; title: string; desc: string }> }) {
@@ -333,14 +344,23 @@ function CampusPage() {
 }
 function BusinessPage() {
   const navigate = useNavigate();
-  return <><Header active="business"/><main className="portal-page business-page"><section className="portal-hero"><div className="portal-hero-copy"><span className="eyebrow-pill"><Store size={14}/> MONK BUSINESS</span><h1>Run your business.<br/><em>Not the busywork.</em></h1><p>From a neighbourhood shop to a growing startup, connect customers, products, orders and people in one simple operating workspace.</p><div className="hero-actions"><button className="button-dark" onClick={() => navigate("/login?vertical=business&mode=signup")}>Create a business workspace <ArrowRight size={17}/></button><a href="#business-demo">See local business demo <ChevronRight size={16}/></a></div><div className="demo-label"><span className="demo-pulse"/> IN DEVELOPMENT · PREVIEW AVAILABLE · No login required</div></div>
-    <div className="business-preview"><div className="preview-top"><span><MonkMark/> BUSINESS OVERVIEW</span><span className="preview-status">DEMO</span></div><div className="business-name"><span className="store-avatar"><Store size={21}/></span><span><b>Muzaffarpur Cycle & Auto Works</b><small>Local repair & retail · Sample business</small></span></div><div className="business-metrics"><div><small>Today's sales</small><strong>₹8,450</strong><span>Illustrative</span></div><div><small>Open orders</small><strong>12</strong><span>Sample records</span></div></div><div className="business-activity"><span>RECENT ACTIVITY</span><div><i className="activity-dot pink-dot"/><span><b>New service booking</b><small>Brake service · 10:42 AM</small></span><strong>New</strong></div><div><i className="activity-dot yellow-dot"/><span><b>Stock updated</b><small>Cycle tubes · 11:15 AM</small></span><strong>Done</strong></div></div><small className="preview-disclaimer">Fictional local demo — no real business or transaction data</small></div></section>
-    <section className="portal-benefits"><div className="section-intro"><span className="section-kicker">MADE FOR EVERYDAY OPERATIONS</span><h2>From first enquiry<br/><em>to finished work.</em></h2><p>Simple tools for the real jobs that keep a business moving.</p></div><FeatureGrid items={businessFeatures}/></section>
-    <section className="business-demo-section" id="business-demo"><div><span className="section-kicker">A LOCAL BUSINESS, AS A DEMO</span><h2>See how a neighbourhood<br/><em>business could run on MONK.</em></h2><p>This sample is set in Muzaffarpur to make the workflow relatable. It is a fictional example, not a claim that a local shop has joined MONK.</p><div className="demo-checks"><span><CheckCircle2 size={15}/> Customer enquiry to follow-up</span><span><CheckCircle2 size={15}/> Product and service inventory</span><span><CheckCircle2 size={15}/> Booking, invoice and payment status</span></div></div><div className="workflow-card"><div className="workflow-title"><span>ONE CUSTOMER JOURNEY</span><span className="workflow-live">SAMPLE FLOW</span></div>{[{n:"01",t:"Customer enquiry",d:"A customer asks for a cycle repair."},{n:"02",t:"Create service order",d:"Assign mechanic and promised delivery."},{n:"03",t:"Track parts & progress",d:"Record spare parts and work status."},{n:"04",t:"Invoice & close",d:"Issue bill and mark payment received."}].map((step,i)=><div className="workflow-step" key={step.n}><span>{step.n}</span><div><b>{step.t}</b><small>{step.d}</small></div>{i===3?<CheckCircle2 size={17}/>:<ChevronRight size={17}/>}</div>)}</div></section>
-    <section className="roles-section"><span className="section-kicker">FROM SOLO OWNER TO TEAM</span><h2>One workspace for<br/><em>the people behind it.</em></h2><div className="role-chips">{["Owner / Admin","Manager","Sales","Accounts","Operations","Staff"].map(role=><span key={role}><CheckCircle2 size={15}/>{role}</span>)}</div><p>Business permissions are assigned by the workspace owner. Demo figures are illustrative only.</p></section>
-    <section className="portal-bottom-cta"><div><span className="section-kicker">READY WHEN YOU ARE</span><h2>Make the next workday<br/>a little more organized.</h2><p>Set up your business workspace and invite your team when you are ready.</p></div><button className="button-dark" onClick={() => navigate("/login?vertical=business&mode=signup")}>Set up MONK Business <ArrowUpRight size={17}/></button></section>
+  const demoSteps = [
+    { n: "01", t: "Customer & deal", d: "Keep a company or contact record and track a sales opportunity." },
+    { n: "02", t: "Follow-up activity", d: "Record the next call, note, or reminder against the opportunity." },
+    { n: "03", t: "Catalog & stock", d: "Select products and maintain balances through recorded movements." },
+    { n: "04", t: "Order & fulfilment", d: "Create a sales order from catalog items and record fulfilment." },
+    { n: "05", t: "Invoice & payment", d: "Issue an invoice and record payment against its balance." },
+    { n: "06", t: "Operational report", d: "Review metrics computed from saved workspace records." },
+  ];
+  return <><Header active="business"/><main className="portal-page business-page"><section className="portal-hero"><div className="portal-hero-copy"><span className="eyebrow-pill"><Store size={14}/> MONK BUSINESS</span><h1>Run your business.<br/><em>Not the busywork.</em></h1><p>The public preview is an illustration. MONK Business is being built around customer records and sales activity, products and inventory, orders, invoices, payments, and operational reports.</p><div className="hero-actions"><button className="button-dark" onClick={() => navigate("/login?vertical=business&mode=signup")}>Explore account access <ArrowRight size={17}/></button><a href="#business-demo">See current workflow scope <ChevronRight size={16}/></a></div><div className="demo-label"><span className="demo-pulse"/> IN DEVELOPMENT · ILLUSTRATIVE PREVIEW · No login required</div></div>
+    <div className="business-preview"><div className="preview-top"><span><MonkMark/> BUSINESS OPERATIONS</span><span className="preview-status">SAMPLE</span></div><div className="business-name"><span className="store-avatar"><Store size={21}/></span><span><b>Illustrative business workspace</b><small>Fictional flow · no real business account</small></span></div><div className="business-metrics"><div><small>Inventory</small><strong>Movement</strong><span>Sample module</span></div><div><small>Order-to-cash</small><strong>Draft → paid</strong><span>Sample flow</span></div></div><div className="business-activity"><span>WORKSPACE MODULES</span><div><i className="activity-dot pink-dot"/><span><b>Customers & deals</b><small>Records and follow-up activities</small></span><strong>CRM</strong></div><div><i className="activity-dot yellow-dot"/><span><b>Products & stock</b><small>Catalog, warehouses, movements</small></span><strong>OPS</strong></div><div><i className="activity-dot pink-dot"/><span><b>Orders & invoices</b><small>Payment ledger and reports</small></span><strong>FIN</strong></div></div><small className="preview-disclaimer">Schematic only · no live customer, stock, or financial data</small></div></section>
+    <section className="portal-benefits"><div className="section-intro"><span className="section-kicker">CURRENT PRODUCT SCOPE</span><h2>From sales activity<br/><em>to a clearer ledger.</em></h2><p>Features correspond to current workspace modules. Availability and integrations still depend on release readiness and account configuration.</p></div><FeatureGrid items={businessFeatures}/></section>
+    <section className="business-demo-section" id="business-demo"><div><span className="section-kicker">AN ILLUSTRATIVE WORKFLOW</span><h2>Follow a sale<br/><em>through its next steps.</em></h2><p>This schematic maps to modules present in the current Business workspace code. It is a product-scope illustration, not a live tenant, transaction, or guarantee that every integration is deployed.</p><div className="demo-checks"><span><CheckCircle2 size={15}/> Customer records, deals and follow-ups</span><span><CheckCircle2 size={15}/> Product catalog, stock and movements</span><span><CheckCircle2 size={15}/> Orders, fulfilment and invoices</span><span><CheckCircle2 size={15}/> Payment records and operational reports</span></div></div><div className="workflow-card"><div className="workflow-title"><span>BUSINESS WORKFLOW SCOPE</span><span className="workflow-live">ILLUSTRATION</span></div>{demoSteps.map((step,i)=><div className="workflow-step" key={step.n}><span>{step.n}</span><div><b>{step.t}</b><small>{step.d}</small></div>{i===demoSteps.length-1?<CheckCircle2 size={17}/>:<ChevronRight size={17}/>}</div>)}</div></section>
+    <section className="roles-section"><span className="section-kicker">FOR TEAMS WITH CLEAR PERMISSIONS</span><h2>Use access controls<br/><em>that fit the workspace.</em></h2><div className="role-chips">{["Owner / Admin","Manager","Sales","Accounts","Operations","Staff"].map(role=><span key={role}><CheckCircle2 size={15}/>{role}</span>)}</div><p>Available actions depend on workspace role and assigned permissions. Example labels do not represent real accounts or records.</p></section>
+    <section className="portal-bottom-cta"><div><span className="section-kicker">AN INDEPENDENT PRODUCT IN DEVELOPMENT</span><h2>Review the workflow.<br/>Decide if it fits.</h2><p>Account access may require verification or an invitation. Product availability is still being checked in stages.</p></div><button className="button-dark" onClick={() => navigate("/login?vertical=business&mode=signup")}>Continue to account access <ArrowUpRight size={17}/></button></section>
   </main><Footer/></>;
 }
+
 export default function PublicSite() {
   const location = useLocation();
   useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); updatePublicPageMetadata(location.pathname); }, [location.pathname]);
@@ -350,7 +370,7 @@ export default function PublicSite() {
   if (location.pathname === "/updates") return <><ProjectInfoPage page="updates"/><CookieNotice/></>;
   if (location.pathname === "/faq") return <><ProjectInfoPage page="faq"/><CookieNotice/></>;
   if (location.pathname === "/campus") return <><CampusPage/><CookieNotice/></>;
-  if (location.pathname === "/directory") return <><Header active="campus"/><main className="portal-page"><IndiaInstitutionDirectory/></main><Footer/><CookieNotice/></>;
+  if (location.pathname === "/directory") return <><Header active="campus"/><main className="portal-page"><IndiaInstitutionDirectory indexingPaused/></main><Footer/><CookieNotice/></>;
   if (location.pathname === "/business") return <><BusinessPage/><CookieNotice/></>;
   if (["/privacy","/terms","/cookies","/refunds","/disclaimer","/security","/accessibility","/data-rights"].includes(location.pathname)) return <><LegalPage/><CookieNotice/></>;
   if (location.pathname === "/") return <><HomePage/><CookieNotice/></>;

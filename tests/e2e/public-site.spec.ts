@@ -3,6 +3,43 @@ import { expect, test } from "@playwright/test";
 // Cloudflare Turnstile is an external anti-bot service. Browser E2E tests use a
 // deterministic client stub; server-side Siteverify is covered separately.
 test.beforeEach(async ({ page }) => {
+  // Keep browser E2E read-only with respect to every Supabase project, including
+  // remote deployment runs. Only the support-intake fixture below is fulfilled.
+  await page.route(url =>
+    url.hostname === "monk-e2e.invalid" ||
+    url.hostname === "supabase.co" ||
+    url.hostname.endsWith(".supabase.co") ||
+    url.pathname.startsWith("/auth/v1/") ||
+    url.pathname.startsWith("/rest/v1/") ||
+    url.pathname.startsWith("/storage/v1/") ||
+    url.pathname.startsWith("/functions/v1/") ||
+    url.hostname === "www.googletagmanager.com" ||
+    url.hostname.endsWith(".google-analytics.com") ||
+    url.hostname === "challenges.cloudflare.com",
+  async route => {
+    const requestUrl = new URL(route.request().url());
+    const requestHeaders = route.request().headers();
+    if (requestUrl.pathname.endsWith("/functions/v1/support-ticket-intake")) {
+      const allowOrigin = requestHeaders.origin || new URL(page.url()).origin;
+      const corsHeaders = {
+        "Access-Control-Allow-Origin": allowOrigin,
+        "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Vary": "Origin",
+      };
+      if (route.request().method() === "OPTIONS") {
+        await route.fulfill({ status: 204, headers: corsHeaders });
+      } else {
+        await route.fulfill({
+          status: 201,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" },
+          body: JSON.stringify({ ok: true, ticketRef: "MONK-20261208-AB12CD34", createdAt: "2026-12-08T12:00:00.000Z", notification: "not_configured" }),
+        });
+      }
+      return;
+    }
+    await route.abort("blockedbyclient");
+  });
   await page.addInitScript(() => {
     Object.defineProperty(window, "turnstile", {
       configurable: true,
@@ -39,6 +76,17 @@ const publicRoutes = [
   "/thank-you"
 ];
 
+
+test("Campus and Business portal defaults use dark readable text on white", async ({ page }) => {
+  for (const route of ["/campus", "/business"]) {
+    await page.goto(route);
+    const portalColor = await page.locator(".portal-page").evaluate(element => getComputedStyle(element).color);
+    expect(portalColor, `portal text color on ${route}`).toBe("rgb(23, 21, 26)");
+    await expect(page.locator(".portal-hero-copy > p")).toBeVisible();
+    await expect(page.locator(".hero-actions")).toBeVisible();
+  }
+});
+
 test("public routes render the application without a blank screen", async ({ page }) => {
   for (const route of publicRoutes) {
     const response = await page.goto(route, { waitUntil: "domcontentloaded" });
@@ -50,11 +98,11 @@ test("public routes render the application without a blank screen", async ({ pag
   }
 });
 
-test("extended homepage sections, app preview and footer render", async ({ page }) => {
+test("homepage explains current product scope and footer renders", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".brand-marquee")).toBeVisible();
-  await expect(page.getByRole("heading", { name: /different work/i })).toBeVisible();
-  await expect(page.locator(".product-ui-window")).toBeVisible();
+  await expect(page.locator(".home-workflow-panel")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /A sale has a few moving parts/i })).toBeVisible();
+  await expect(page.locator(".home-project-note")).toContainText(/No customer reviews are published/i);
   await expect(page.locator(".site-scroll-progress")).toBeAttached();
   await expect(page.locator("footer .footer-feature-panel")).toBeVisible();
 });
@@ -125,21 +173,14 @@ test("manifest and favicon are served by the production preview", async ({ reque
   expect(await favicon.text()).toContain("<svg");
 });
 
-test("contact form submits to the server-side support intake and opens a noindex thank-you page", async ({ page }) => {
-  await page.route("https://yucwackrbekwaxiyuobt.supabase.co/functions/v1/support-ticket-intake", async route => {
-    await route.fulfill({
-      status: 201,
-      contentType: "application/json",
-      body: JSON.stringify({ ok: true, ticketRef: "MONK-20261123-AB12CD34", createdAt: "2026-11-23T12:00:00.000Z", notification: "not_configured" })
-    });
-  });
+test("contact form uses the isolated support fixture and opens a noindex thank-you page", async ({ page }) => {
   await page.goto("/contact");
   await page.getByLabel(/Your name/i).fill("Test User");
   await page.getByLabel(/Email address/i).fill("test@example.com");
   await page.getByLabel(/Message/i).fill("I need help with my MONK workspace account.");
   await page.getByRole("button", { name: /Submit support request/i }).click();
   await expect(page).toHaveURL(/\/thank-you$/);
-  await expect(page.getByText("MONK-20261123-AB12CD34")).toBeVisible();
+  await expect(page.getByText("MONK-20261208-AB12CD34")).toBeVisible();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow");
 });
 
@@ -154,14 +195,15 @@ test("route-specific titles and social preview tags are served before hydration"
   await page.goto("/campus");
   await expect(page).toHaveTitle("MONK Campus — College & Institution Workspaces");
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", "MONK Campus — College & Institution Workspaces");
-  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", "https://monk.monster/brand/monk-share-placeholder.svg");
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", "https://monk.monster/brand/monk-share.png");
+  await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute("content", /independent product in development/i);
   await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
   await page.goto("/business");
   await expect(page).toHaveTitle("MONK Business — Business Operations Workspace");
 });
 
 test("GA4 loads only after consent and only when a real Measurement ID is configured", async ({ page }) => {
-  const measurementId = process.env.VITE_GA4_MEASUREMENT_ID;
+  const measurementId = process.env.MONK_E2E_EXPECTED_GA4_MEASUREMENT_ID;
   const validMeasurementId = Boolean(measurementId && /^G-[A-Z0-9]{10}$/i.test(measurementId) && measurementId !== "G-XXXXXXXXXX");
   await page.goto("/");
   await expect(page.locator(".cookie-notice")).toBeVisible();
@@ -174,14 +216,13 @@ test("GA4 loads only after consent and only when a real Measurement ID is config
   }
 });
 
-test("FAQ contains current answers and reviews are explicitly unpublished placeholders", async ({ page }) => {
+test("FAQ explains the directory status and homepage does not invent customer reviews", async ({ page }) => {
   await page.goto("/faq");
   await expect(page.getByText(/Is MONK a registered company or official college portal/i)).toBeVisible();
-  await expect(page.getByText(/Is the college directory a complete India-wide directory/i)).toBeVisible();
+  await expect(page.getByText(/Is the institution directory complete or officially endorsed/i)).toBeVisible();
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /Real experiences/i })).toBeVisible();
-  await expect(page.getByText(/No customer reviews are published yet/i)).toBeVisible();
-  await expect(page.getByText("REVIEW PLACEHOLDER 01")).toBeVisible();
+  await expect(page.locator(".home-project-note")).toContainText(/No customer reviews are published/i);
+  await expect(page.getByText(/REVIEW PLACEHOLDER/i)).toHaveCount(0);
 });
 
 test("plain HTTP redirects to the HTTPS canonical origin", async ({ request }) => {
@@ -214,16 +255,16 @@ test("internal links across public pages resolve to real pages or assets", async
 });
 
 
-test("homepage gives colleges and businesses distinct primary paths", async ({ page }) => {
+test("homepage routes to the current Business preview and the separate Campus workspace", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /College operations and business workflows/i })).toBeVisible();
-  await expect(page.getByRole("button", { name: /I run a college.*Explore Campus/i })).toBeVisible();
-  await expect(page.getByRole("button", { name: /I run a business.*Explore Business/i })).toBeVisible();
-  await page.getByRole("button", { name: /I run a college.*Explore Campus/i }).click();
+  await expect(page.getByRole("heading", { name: /Leads, stock and orders/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /See the current preview/i })).toBeVisible();
+  await page.getByRole("button", { name: /See the current preview/i }).click();
+  await expect(page).toHaveURL(/\/business#business-demo$/);
+  await expect(page.getByRole("heading", { name: /Follow a sale/i })).toBeVisible();
+  await page.goto("/");
+  await page.getByRole("link", { name: /Explore MONK Campus/i }).click();
   await expect(page).toHaveURL(/\/campus$/);
-  await page.goto("/");
-  await page.getByRole("button", { name: /I run a business.*Explore Business/i }).click();
-  await expect(page).toHaveURL(/\/business$/);
 });
 
 test("direct signup path opens the canonical account creation screen", async ({ page }) => {
@@ -231,6 +272,50 @@ test("direct signup path opens the canonical account creation screen", async ({ 
   await expect(page).toHaveURL(/\/signup$/);
   await expect(page.getByRole("button", { name: /create secure account/i })).toBeVisible();
   await expect(page.getByRole("checkbox")).toBeVisible();
+});
+
+test("Campus invitation is preserved through Google OAuth login redirects", async ({ page }) => {
+  const token = "b".repeat(64);
+  await page.goto(`/#invite=${token}&vertical=education`);
+  await expect(page).toHaveURL(new RegExp(`/login[?]vertical=education&invite=${token}$`));
+  await expect(page.getByText(/secure Campus workspace invitation/i)).toBeVisible();
+  await page.getByRole("checkbox").check();
+  await page.route(url => new URL(url).pathname.endsWith("/auth/v1/authorize"), route =>
+    route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "OAuth navigation intercepted by the E2E fixture." })
+  );
+  const authorizeRequest = page.waitForRequest(request => new URL(request.url()).pathname.endsWith("/auth/v1/authorize"));
+  await page.getByRole("button", { name: /Continue with Google/i }).click();
+  const requestUrl = new URL((await authorizeRequest).url());
+  expect(requestUrl.searchParams.get("provider")).toBe("google");
+  const callback = new URL(requestUrl.searchParams.get("redirect_to") ?? "https://invalid.test");
+  expect(callback.pathname).toBe("/auth/callback");
+  expect(callback.searchParams.get("vertical")).toBe("education");
+  expect(callback.searchParams.get("flow")).toBe("login");
+  expect(callback.searchParams.get("invite")).toBe(token);
+});
+
+test("Campus invitation survives login, signup mode changes, and the email-verification redirect", async ({ page }) => {
+  const token = "a".repeat(64);
+  await page.goto(`/#invite=${token}&vertical=education`);
+  await expect(page).toHaveURL(new RegExp(`/login\\?vertical=education&invite=${token}$`));
+  await expect(page.getByText(/secure Campus workspace invitation/i)).toBeVisible();
+
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(new RegExp(`/signup\\?vertical=education&invite=${token}$`));
+  await page.getByLabel("Full name").fill("Invitee Test");
+  await page.getByLabel("Email address").fill("invitee@example.com");
+  await page.getByLabel("Password", { exact: true }).fill("ExamplePassword123");
+  await page.getByLabel("Confirm password").fill("ExamplePassword123");
+  await page.getByRole("checkbox").check();
+
+  const signupRequest = page.waitForRequest(request => new URL(request.url()).pathname.endsWith("/auth/v1/signup"));
+  await page.getByRole("button", { name: /create secure account/i }).click();
+  const requestUrl = new URL((await signupRequest).url());
+  const callback = new URL(requestUrl.searchParams.get("redirect_to") ?? "https://invalid.test");
+  expect(callback.pathname).toBe("/auth/callback");
+  expect(callback.searchParams.get("vertical")).toBe("education");
+  expect(callback.searchParams.get("flow")).toBe("signup");
+  expect(callback.searchParams.get("invite")).toBe(token);
 });
 
 test("homepage and consent banner fit common mobile widths", async ({ page }) => {
@@ -251,8 +336,8 @@ test("homepage and consent banner fit common mobile widths", async ({ page }) =>
     expect(dimensions.banner).not.toBeNull();
     expect(dimensions.banner!.top).toBeGreaterThanOrEqual(0);
     expect(dimensions.banner!.bottom).toBeLessThanOrEqual(844);
-    await expect(page.getByRole("button", { name: /I run a college/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: /I run a business/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /See the current preview/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Explore MONK Campus/i })).toBeVisible();
   }
 });
 
@@ -362,6 +447,8 @@ test("India-wide directory renders source-aware filters and an honest empty stat
   const directory = page.locator("#college-directory");
   await expect(directory).toBeVisible();
   await expect(directory.getByRole("heading", { name: /explore institutions/i })).toBeVisible();
+  await expect(directory.getByText(/Search indexing is paused while listing coverage and source permissions are reviewed/i)).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow");
   await expect(directory.getByLabel("Search institutions")).toBeVisible();
   await expect(directory.getByLabel("Category")).toBeVisible();
   await expect(directory.getByLabel("State / Union Territory")).toBeVisible();

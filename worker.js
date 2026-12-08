@@ -6,6 +6,20 @@ const PUBLIC_ROUTES = new Set([
   "/cookies", "/refunds", "/disclaimer", "/security", "/accessibility", "/thank-you"
 ]);
 
+const CACHEABLE_PUBLIC_ROUTES = new Set([
+  "/", "/about", "/documentation", "/updates", "/faq", "/campus", "/business",
+  "/directory", "/contact", "/privacy", "/terms", "/cookies", "/refunds",
+  "/disclaimer", "/security", "/accessibility"
+]);
+
+const SECURITY_HEADERS = {
+  "Strict-Transport-Security": "max-age=31536000",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
+};
+
 const PAGE_METADATA = {
   "/": {
     "title": "MONK — Campus & Business Workspaces",
@@ -37,7 +51,7 @@ const PAGE_METADATA = {
   },
   "/directory": {
     "title": "India Institution Directory — MONK",
-    "description": "Search published Indian universities, colleges and specialist institutions with source-aware verification information."
+    "description": "Explore an evolving India-wide institution directory. Coverage is incomplete; each public listing is subject to source and verification review."
   },
   "/contact": {
     "title": "Contact MONK — Support & Enquiries",
@@ -146,6 +160,35 @@ function normalizedPath(pathname) {
   return pathname || "/";
 }
 
+function withSecurityHeaders(response) {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function applyApplicationCachePolicy(headers, path, search) {
+  const currentDirectives = (headers.get("cache-control") || "").toLowerCase();
+  const upstreamForbidsSharedCache = headers.has("set-cookie") || currentDirectives.split(",").some(directive => {
+    const value = directive.trim();
+    return /^(?:private|no-store|no-cache)(?:\s*=|$)/.test(value) || /^(?:s-maxage|max-age)\s*=\s*["']?0+["']?$/.test(value);
+  });
+  const mayCache = CACHEABLE_PUBLIC_ROUTES.has(path) && !search && !upstreamForbidsSharedCache;
+  if (path === "/directory") headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (mayCache) {
+    headers.set("Cache-Control", "public, max-age=0, s-maxage=300");
+    headers.set("CDN-Cache-Control", "public, max-age=300");
+    headers.set("Cloudflare-CDN-Cache-Control", "public, max-age=300");
+  } else {
+    headers.set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+    headers.set("CDN-Cache-Control", "no-store");
+    headers.set("Cloudflare-CDN-Cache-Control", "no-store");
+  }
+}
+
 function isApplicationRoute(pathname) {
   const path = normalizedPath(pathname);
   return PUBLIC_ROUTES.has(path) || /^\/support\/tickets\/[^/]+$/.test(path);
@@ -159,7 +202,7 @@ function isStaticAssetPath(pathname) {
 
 function notFoundResponse(method = "GET") {
   const body = method === "HEAD" ? null : '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>404 — MONK</title></head><body><main><h1>ERROR 404</h1><p>This MONK page could not be found.</p><a href="/">Return to MONK</a></main></body></html>';
-  return new Response(body, { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  return withSecurityHeaders(new Response(body, { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } }));
 }
 function escapeHtml(value) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -179,7 +222,7 @@ function withRouteMetadata(response, path) {
   const title = escapeHtml(metadata.title);
   const description = escapeHtml(metadata.description);
   const canonical = "https://monk.monster" + (path === "/" ? "/" : path);
-  const noindex = ["/login", "/signup", "/forgot-password", "/reset-password", "/auth/callback", "/thank-you", "/support/tickets", "/privacy-center", "/cookies/preferences", "/status", "/offline", "/maintenance", "/error"].includes(path) || /^\/support\/tickets\//.test(path);
+  const noindex = ["/login", "/signup", "/forgot-password", "/reset-password", "/auth/callback", "/directory", "/thank-you", "/support/tickets", "/privacy-center", "/cookies/preferences", "/status", "/offline", "/maintenance", "/error"].includes(path) || /^\/support\/tickets\//.test(path);
   return response.text().then(html => {
     const patched = html
       .replace(/<title>[\s\S]*?<\/title>/i, "<title>" + title + "</title>")
@@ -189,11 +232,12 @@ function withRouteMetadata(response, path) {
       .replace(/<meta property="og:title" content="[^"]*"\s*\/?>/i, '<meta property="og:title" content="' + title + '" />')
       .replace(/<meta property="og:description" content="[^"]*"\s*\/?>/i, '<meta property="og:description" content="' + description + '" />')
       .replace(/<meta property="og:url" content="[^"]*"\s*\/?>/i, '<meta property="og:url" content="' + canonical + '" />')
+      .replace(/<meta property="og:image:alt" content="[^"]*"\s*\/?>/i, '<meta property="og:image:alt" content="MONK is an independent product in development, with Campus and Business workspaces." />')
+      .replace(/<meta name="twitter:image:alt" content="[^"]*"\s*\/?>/i, '<meta name="twitter:image:alt" content="MONK is an independent product in development, with Campus and Business workspaces." />')
       .replace(/<meta name="twitter:title" content="[^"]*"\s*\/?>/i, '<meta name="twitter:title" content="' + title + '" />')
       .replace(/<meta name="twitter:description" content="[^"]*"\s*\/?>/i, '<meta name="twitter:description" content="' + description + '" />')
       .replace(/<meta name="twitter:card" content="[^"]*"\s*\/?>/i, '<meta name="twitter:card" content="summary_large_image" />');
     const headers = new Headers(response.headers);
-    headers.set("Cache-Control", "public, max-age=0, s-maxage=300");
     headers.delete("Content-Length");
     headers.delete("Content-Encoding");
     headers.delete("ETag");
@@ -214,7 +258,10 @@ async function fetchVercelOrigin(request, env, url, path) {
   const origin = new URL(env.MONK_VERCEL_ORIGIN || DEFAULT_VERCEL_ORIGIN);
   const appRoute = isApplicationRoute(path);
   const upstreamPath = appRoute ? "/" : url.pathname;
-  const upstreamUrl = new URL(upstreamPath + url.search, origin);
+  // SPA navigation query strings can contain one-time auth codes, reset tokens,
+  // or invitation tokens. The browser keeps its original URL, so the static app
+  // shell needs no query; do not send secrets to Vercel request logs/cache keys.
+  const upstreamUrl = new URL(upstreamPath + (appRoute ? "" : url.search), origin);
   const headers = new Headers(request.headers);
   headers.delete("host");
   headers.set("x-forwarded-host", url.host);
@@ -252,32 +299,37 @@ async function fetchVercelOrigin(request, env, url, path) {
   responseHeaders.set("x-monk-origin", "vercel");
   responseHeaders.set("x-monk-cf-ip-forwarded", cfConnectingIp ? "yes" : "no");
   responseHeaders.delete("x-monk-origin-fallback");
-  return new Response(response.body, {
+  if (appRoute) applyApplicationCachePolicy(responseHeaders, path, url.search);
+  return withSecurityHeaders(new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
     headers: responseHeaders,
-  });
+  }));
 }
 
 async function fetchAssetsFallback(request, env, url, path) {
   if (!env.ASSETS) {
-    return new Response("MONK origin and asset fallback are unavailable.", {
+    return withSecurityHeaders(new Response("MONK origin and asset fallback are unavailable.", {
       status: 502,
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
-    });
+    }));
   }
   const fallbackRequest = isApplicationRoute(path)
     ? new Request(new URL("/", url), request)
     : request;
-  const response = await env.ASSETS.fetch(fallbackRequest);
+  let response = await env.ASSETS.fetch(fallbackRequest);
+  if (isApplicationRoute(path) && request.method === "GET" && response.status === 200) {
+    response = await withRouteMetadata(response, path);
+  }
   const headers = new Headers(response.headers);
   headers.set("x-monk-origin-fallback", "assets");
   headers.set("x-monk-cf-ip-forwarded", request.headers.get("cf-connecting-ip") ? "yes" : "no");
-  return new Response(response.body, {
+  if (isApplicationRoute(path)) applyApplicationCachePolicy(headers, path, url.search);
+  return withSecurityHeaders(new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
     headers,
-  });
+  }));
 }
 
 export default {
@@ -286,11 +338,11 @@ export default {
     const path = normalizedPath(url.pathname);
 
     if (url.hostname === "www.monk.monster") {
-      return Response.redirect(new URL(url.pathname + url.search, "https://monk.monster"), 308);
+      return withSecurityHeaders(Response.redirect(new URL(url.pathname + url.search, "https://monk.monster"), 308));
     }
 
     if (request.method !== "GET" && request.method !== "HEAD") {
-      return new Response("Method not allowed.", { status: 405, headers: { "allow": "GET, HEAD", "cache-control": "no-store" } });
+      return withSecurityHeaders(new Response("Method not allowed.", { status: 405, headers: { "allow": "GET, HEAD", "cache-control": "no-store" } }));
     }
 
     if (isApplicationRoute(path)) {
@@ -312,7 +364,7 @@ export default {
       }
       const asset = await env.ASSETS.fetch(request);
       if (asset.status === 404 || ((asset.headers.get("content-type") || "").includes("text/html") && !["/offline.html", "/404.html"].includes(path))) return notFoundResponse(request.method);
-      return asset;
+      return withSecurityHeaders(asset);
     }
 
     return notFoundResponse(request.method);

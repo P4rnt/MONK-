@@ -1,16 +1,23 @@
 import { createClient } from "@supabase/supabase-js";
 
-// Supabase publishable keys are designed for browser use. Row Level Security is the
-// security boundary; never put a service_role/secret key in this file.
-const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? "https://yucwackrbekwaxiyuobt.supabase.co";
-const publishableKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? "sb_publishable_T5QKS6ZJkiUMGfKq8a4OHQ_c1ri_Al9";
+// The browser may use only a publishable/anon key. Never put a service_role/secret
+// key in frontend code or a VITE_* variable. Requiring explicit configuration keeps
+// local builds and previews from silently writing to the production project.
+const url = typeof import.meta.env.VITE_SUPABASE_URL === "string"
+  ? import.meta.env.VITE_SUPABASE_URL.trim()
+  : "";
+const publishableKey = typeof import.meta.env.VITE_SUPABASE_ANON_KEY === "string"
+  ? import.meta.env.VITE_SUPABASE_ANON_KEY.trim()
+  : "";
 
 export const isSupabaseConfigured = Boolean(url && publishableKey);
-export const supabase = createClient(url, publishableKey, {
-  auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-    detectSessionInUrl: false,
-    flowType: "pkce"
-  }
-});
+export const supabase = isSupabaseConfigured
+  ? createClient(url, publishableKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false,
+        flowType: "pkce"
+      }
+    })
+  : null;

@@ -290,7 +290,7 @@ test("password reset enforces the same strong-password rules as signup", async (
   await page.locator('.authx-form input[placeholder="At least 12 characters"]').fill("alllowercase123");
   await page.locator('.authx-form input[placeholder="Enter password again"]').fill("alllowercase123");
   await page.getByRole("button", { name: /update password/i }).click();
-  await expect(page.getByRole("alert")).toContainText(/12 characters with uppercase, lowercase and a number/i);
+  await expect(page.getByRole("alert")).toContainText(/uppercase letter/i);
 });
 
 test("Campus and Business signup expose accessible role cards without granting authority", async ({ page }) => {

@@ -59,7 +59,7 @@ Never place a Supabase service-role key, OAuth client secret, Resend API key or 
 
 ## Current release gates
 
-1. Accept and merge PR #27 only after exact-head CI succeeds and its code review is complete.
+1. Accept and merge the security-hardening integration PR only after exact-head CI succeeds and its code review is complete.
 2. Verify Supabase Auth CAPTCHA, Google Cloud OAuth branding/credentials, email verification, password reset and fresh Google login with controlled accounts.
 3. Activate isolated staging and test Student, Faculty/Teacher, Parent, Institution Admin/Principal, HOD and Business roles with two separate organizations.
 4. Enable leaked-password protection and review SECURITY DEFINER functions and grants individually.

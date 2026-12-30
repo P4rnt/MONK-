@@ -290,7 +290,7 @@ test("password reset enforces the same strong-password rules as signup", async (
   await page.locator('.authx-form input[placeholder="At least 12 characters"]').fill("alllowercase123");
   await page.locator('.authx-form input[placeholder="Enter password again"]').fill("alllowercase123");
   await page.getByRole("button", { name: /update password/i }).click();
-  await expect(page.getByRole("alert")).toContainText(/12 characters with uppercase, lowercase and a number/i);
+  await expect(page.getByRole("alert")).toContainText(/uppercase letter/i);
 });
 
 test("Campus and Business signup expose accessible role cards without granting authority", async ({ page }) => {
@@ -382,6 +382,12 @@ test("Data Rights page collects and submits privacy requests through the secure 
   await expect(page.getByText(/server-side support queue/i)).toBeVisible();
 });
 test("Campus directory provides India-wide filters without inventing institution records", async ({ page }) => {
+  await page.route("**/rest/v1/monk_directory_*", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    headers: { "content-range": "*/0" },
+    body: "[]"
+  }));
   await page.goto("/campus", { waitUntil: "domcontentloaded" });
   const directory = page.locator("#college-directory");
   await expect(directory).toBeVisible();

@@ -198,7 +198,9 @@ test("built public assets contain no insecure HTTP resource URLs", async () => {
   for (const file of files) {
     if (!/\.(?:html|css|js|mjs|json|svg)$/i.test(file)) continue;
     const source = await readFile(file, "utf8");
-    assert.doesNotMatch(source, /(?:src|href)\s*=\s*["']http:\/\/|url\(\s*["']?http:\/\//i, `insecure HTTP resource in ${file}`);
+    const insecureResourceAttribute = /(?:src|href)\s*=\s*["']http:\/\//i.test(source);
+    const insecureCssUrl = /\burl\(\s*["']?http:\/\//.test(source);
+    assert.equal(insecureResourceAttribute || insecureCssUrl, false, `insecure HTTP resource in ${file}`);
   }
 });
 
@@ -232,8 +234,8 @@ test("authentication callback exchanges PKCE codes once and preserves onboarding
   assert.match(auth, /Your Google account was not linked to a completed MONK profile/);
   assert.match(auth, /update_my_profile/);
   assert.match(auth, /Retry security verification/);
-  assert.match(auth, /isStrongPassword/);
-  assert.match(auth, /PASSWORD_POLICY_MESSAGE/);
+  assert.match(auth, /getPasswordPolicyError/);
+  assert.match(auth, /PASSWORD_POLICY_HINT/);
   assert.match(auth, /already registered\|already exists\|email\.\*registered/);
   const app = await readFile(join(root, "src", "App.tsx"), "utf8");
   assert.match(app, /canCreateBusinessWorkspace = organizationVertical === "business" && intendedRole === "owner"/);

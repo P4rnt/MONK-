@@ -164,7 +164,7 @@ test("login and forgot-password requests both forward the current Turnstile toke
   await page.getByTestId("mock-turnstile-verify").click();
   await page.getByRole("button", { name: /Sign in/ }).click();
 
-  await expect(page.getByRole("alert")).toContainText("Invalid login credentials");
+  await expect(page.getByRole("alert")).toContainText("Email or password is incorrect");
   const loginRequest = authRequests.find(request => request.path === "/auth/v1/token");
   expect(loginRequest?.body.email).toBe("monk-test@example.test");
   expect((loginRequest?.body.gotrue_meta_security as Record<string, unknown>)?.captcha_token).toMatch(/^e2e-turnstile-token-/);

@@ -382,6 +382,12 @@ test("Data Rights page collects and submits privacy requests through the secure 
   await expect(page.getByText(/server-side support queue/i)).toBeVisible();
 });
 test("Campus directory provides India-wide filters without inventing institution records", async ({ page }) => {
+  await page.route("**/rest/v1/monk_directory_*", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    headers: { "content-range": "*/0" },
+    body: "[]"
+  }));
   await page.goto("/campus", { waitUntil: "domcontentloaded" });
   const directory = page.locator("#college-directory");
   await expect(directory).toBeVisible();
